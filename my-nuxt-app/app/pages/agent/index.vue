@@ -48,7 +48,7 @@
           </section>
 
           <section v-else class="message-list" aria-label="问答记录" aria-live="polite" aria-relevant="additions text">
-            <article v-for="msg in chatHistory" :key="msg.id" :class="['message', msg.role]"
+            <article v-for="msg in chatHistory" :key="msg.id" :class="['message', msg.role]" :data-message-id="msg.id"
               :data-answer-state="msg.role === 'assistant' ? msg.error ? 'error' : msg.loading ? msg.partialContent ? 'streaming' : 'pending' : 'completed' : undefined">
               <div class="message-body" :class="{ 'pending-body': msg.loading && !msg.partialContent }">
                 <div v-if="msg.role === 'assistant' && (!msg.loading || msg.partialContent)" class="assistant-heading">
@@ -237,6 +237,13 @@ const refreshStatus = async () => {
 const applyAccessKey = () => { if (publicDemo) return; setApiKey(accessKey.value); accessKey.value = ''; refreshStatus() }
 const clearAccessKey = () => { if (publicDemo) return; setApiKey(''); accessKey.value = ''; refreshStatus() }
 const scrollToBottom = async () => { await nextTick(); messageListRef.value?.scrollTo({ top: messageListRef.value.scrollHeight, behavior: 'smooth' }) }
+const scrollToAnswerStart = async (messageId: number) => {
+  await nextTick()
+  if (isGenerating.value) return
+  const list = messageListRef.value
+  const answer = list?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`)
+  if (list && answer) list.scrollTo({ top: Math.max(0, list.scrollTop + answer.getBoundingClientRect().top - list.getBoundingClientRect().top - 12), behavior: 'auto' })
+}
 const scrollPartialAnswer = () => {
   if (streamScrollScheduled) return
   streamScrollScheduled = true
@@ -367,7 +374,11 @@ const sendMessage = async () => {
     if (msg) { msg.content = ''; msg.partialContent = ''; msg.error = error?.message || '问答请求失败' }
   } finally {
     const msg = currentMessage()
-    if (msg) { msg.loading = false; activeGeneration = null; isGenerating.value = false; scrollToBottom() }
+    if (msg) {
+      msg.loading = false; activeGeneration = null; isGenerating.value = false
+      if (!msg.error && msg.answerMode === 'prepared_answer') await scrollToAnswerStart(msg.id)
+      else scrollToBottom()
+    }
   }
 }
 onMounted(refreshStatus)

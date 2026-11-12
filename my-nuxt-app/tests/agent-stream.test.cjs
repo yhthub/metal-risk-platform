@@ -169,7 +169,7 @@ const agentSource = fs.readFileSync(agentFile, 'utf8')
 const agentScript = compiler.parse(agentSource).descriptor.scriptSetup.content
 function loadPage() {
   const requests = [], hooks = {}
-  const component = evaluate(agentScript + '\nexport { refreshStatus, sendMessage, sendQuickPrompt, chatHistory, userInput, isGenerating, canSend, referenceCards, citationIds, retryQuestion };', {
+  const component = evaluate(agentScript + '\nexport { refreshStatus, sendMessage, sendQuickPrompt, chatHistory, userInput, isGenerating, canSend, referenceCards, citationIds, retryQuestion, messageListRef };', {
     useHead() {}, useRuntimeConfig: () => ({ public: { publicDemo: true } }),
     useApi: () => ({
       getAgentStatus: async () => ({ success: true, data: { can_chat: true, model: { ready: true }, corpus: { ready: true } } }),
@@ -231,6 +231,28 @@ test('only an exact first-turn fixed question bypasses readiness; follow-ups car
   assert.equal(requests[1].options.history[1].content, '正式回答 [E1]')
   assert.equal(component.chatHistory.value.at(-1).preparedRequested, false)
   requests[1].resolve(finalResponse); await followup
+})
+
+test('prepared completion positions the current answer opening while normal streams retain bottom following', async () => {
+  const { component, requests } = loadPage(), scrolls = [], selectors = []
+  component.messageListRef.value = {
+    scrollTop: 800, scrollHeight: 1400, clientHeight: 500,
+    getBoundingClientRect: () => ({ top: 160 }),
+    querySelector: selector => { selectors.push(selector); return { getBoundingClientRect: () => ({ top: -420 }) } },
+    scrollTo: options => scrolls.push(options),
+  }
+  const first = component.sendQuickPrompt('铅暴露与高血压')
+  await flush()
+  requests[0].resolve({ success: true, data: { ...finalResponse.data, answer_mode: 'prepared_answer' } }); await first
+  assert.equal(selectors.at(-1), `[data-message-id="${component.chatHistory.value.at(-1).id}"]`)
+  assert.equal(scrolls.at(-1).top, 208)
+  assert.equal(scrolls.at(-1).behavior, 'auto')
+  await component.refreshStatus(); component.userInput.value = '后续问题'
+  const next = component.sendMessage(); requests[1].options.onDelta('当前片段')
+  requests[1].resolve(finalResponse); await next; await flush()
+  assert.equal(scrolls.at(-1).top, 1400)
+  assert.equal(scrolls.at(-1).behavior, 'smooth')
+  assert.equal(selectors.length, 1, 'Only the prepared answer uses opening positioning')
 })
 
 test('partial text remains nonfinal and unreferenced; final result replaces it and alone enters history', async () => {
