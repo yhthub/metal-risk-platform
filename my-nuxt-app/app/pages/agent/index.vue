@@ -56,8 +56,7 @@
                   <div class="message-label">医学知识助手</div>
                 </div>
                 <div v-else-if="msg.role === 'user'" class="message-label">你</div>
-                <p v-if="msg.loading && msg.preparedRequested && !msg.partialContent" class="prepared-answer-notice" role="status">正在打开回答</p>
-                <RagPending v-else-if="msg.loading && !msg.partialContent" />
+                <RagPending v-if="msg.loading && !msg.partialContent" />
                 <template v-else-if="msg.loading">
                   <p class="stream-status" data-stream-status role="status"><span class="stream-status-dot" aria-hidden="true" />{{ msg.streamPhase === 'validating' ? '正在整理回答与引用' : '正在生成回答' }}<span>内容尚未完成，参考资料将在完成后显示</span></p>
                   <div class="streaming-answer" data-streaming-answer aria-live="off"><RagAnswer :content="msg.partialContent || ''" :citation-ids="[]" /></div>
@@ -125,6 +124,7 @@ import bloodPressureArt from '~/assets/illustrations/prompts/blood-pressure.svg?
 import kidneyStudyArt from '~/assets/illustrations/prompts/kidney-study.svg?no-inline'
 import mixedMetalsArt from '~/assets/illustrations/prompts/mixed-metals.svg?no-inline'
 import { PRODUCT_SHORT_NAME } from '~/utils/product'
+import { createRiskPresentationCycle } from '~/utils/riskPresentation'
 
 useHead({ title: `医学知识问答 · ${PRODUCT_SHORT_NAME}` })
 
@@ -149,6 +149,7 @@ const selectedCitation = ref('')
 let nextMessageId = 0
 let activeGeneration: { controller: AbortController; messageId: number } | null = null
 let streamScrollScheduled = false
+const preparedPresentation = createRiskPresentationCycle({ minimumMs: 10000 })
 
 const quickPrompts = [
   { id: 'blood-pressure', label: '暴露与健康', question: '铅暴露与高血压', art: bloodPressureArt },
@@ -315,6 +316,7 @@ const interruptGeneration = () => {
   const generation = activeGeneration
   if (!generation) return
   activeGeneration = null
+  preparedPresentation.cancel()
   generation.controller.abort()
   const msg = chatHistory.value.find(item => item.id === generation.messageId)
   if (msg) { msg.content = ''; msg.partialContent = ''; msg.error = '回答已中断，请重新提问。'; msg.loading = false }
@@ -335,6 +337,7 @@ const sendMessage = async () => {
   responseMessage.streamPhase = 'preparing'
   responseMessage.preparedRequested = preparedRequested
   chatHistory.value.push(responseMessage)
+  const presentationTicket = preparedRequested ? preparedPresentation.start() : null
   const generation = { controller: new AbortController(), messageId: responseMessage.id }
   activeGeneration = generation
   const currentMessage = () => activeGeneration === generation ? chatHistory.value.find(item => item.id === generation.messageId) : undefined
@@ -357,7 +360,12 @@ const sendMessage = async () => {
     if (!result.success || !result.data) throw new Error(result.error || '问答请求失败')
     const data = result.data as Record<string, any>
     const content = plainAnswer(data)
-    if (!content && data.status !== 'insufficient_evidence') throw new Error('后端未返回回答内容，不能判定生成成功。')
+    if (!content && (data.status !== 'insufficient_evidence' || data.answer_mode === 'prepared_answer')) throw new Error('后端未返回回答内容，不能判定生成成功。')
+    // Keep an already-complete fixed answer private until its display cycle ends.
+    // Transport errors and all actual model/stream responses bypass this wait.
+    if (presentationTicket && data.answer_mode === 'prepared_answer' && content) {
+      if (!(await preparedPresentation.finish(presentationTicket)) || currentMessage() !== msg) return
+    }
     msg.content = content || '检索结果不足以生成有依据的回答。'
     msg.partialContent = ''
     msg.status = String(data.status || 'answered'); msg.answerMode = String(data.answer_mode || ''); msg.evidenceSupport = String(data.evidence_support || '')
@@ -375,6 +383,7 @@ const sendMessage = async () => {
   } finally {
     const msg = currentMessage()
     if (msg) {
+      preparedPresentation.cancel()
       msg.loading = false; activeGeneration = null; isGenerating.value = false
       if (!msg.error && msg.answerMode === 'prepared_answer') await scrollToAnswerStart(msg.id)
       else scrollToBottom()
@@ -400,7 +409,6 @@ onBeforeUnmount(interruptGeneration)
 .header-actions { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }
 .service-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 0; border: 0; background: none; font-size: 12px; color: #8994a3; cursor: pointer; white-space: nowrap; }
 .service-status:disabled { cursor: default; }
-.prepared-answer-notice { margin: 0 0 14px; color: #587886; font-size: 12px; line-height: 1.6; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #a7b2bf; }
 .service-status.available { color: #528075; }
 .available .status-dot { background: #60a58e; }

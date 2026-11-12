@@ -167,8 +167,21 @@ const product = evaluate(fs.readFileSync(path.join(root, 'app/utils/product.ts')
 const agentFile = path.join(root, 'app/pages/agent/index.vue')
 const agentSource = fs.readFileSync(agentFile, 'utf8')
 const agentScript = compiler.parse(agentSource).descriptor.scriptSetup.content
-function loadPage() {
+const presentationCycle = evaluate(fs.readFileSync(path.join(root, 'app/utils/riskPresentation.ts'), 'utf8'))
+function fakeClock() {
+  let time = 0, sequence = 0
+  const timers = new Map()
+  return {
+    now: () => time,
+    schedule: (callback, delay) => { const id = ++sequence; timers.set(id, { at: time + delay, callback }); return id },
+    clear: id => timers.delete(id),
+    advance: ms => { time += ms; for (const [id, timer] of [...timers]) if (timer.at <= time) { timers.delete(id); timer.callback() } },
+    pending: () => timers.size,
+  }
+}
+function loadPage(minimumMs = 0) {
   const requests = [], hooks = {}
+  const clock = fakeClock()
   const component = evaluate(agentScript + '\nexport { refreshStatus, sendMessage, sendQuickPrompt, chatHistory, userInput, isGenerating, canSend, referenceCards, citationIds, retryQuestion, messageListRef };', {
     useHead() {}, useRuntimeConfig: () => ({ public: { publicDemo: true } }),
     useApi: () => ({
@@ -182,15 +195,112 @@ function loadPage() {
       if (name === '@element-plus/icons-vue') return {}
       if (name === '~/utils/ragPresentation') return presentation
       if (name === '~/utils/product') return product
+      if (name === '~/utils/riskPresentation') return { createRiskPresentationCycle: options => {
+        assert.equal(options.minimumMs, 10000, 'The actual page selects the requested 10-second display minimum')
+        return presentationCycle.createRiskPresentationCycle({ minimumMs, ...clock })
+      } }
       if (name.endsWith('.svg?no-inline')) return { default: name }
       throw new Error('Unexpected import ' + name)
     },
   })
-  return { component, requests, hooks }
+  return { component, requests, hooks, clock }
 }
 const finalResponse = { success: true, data: { answer: '正式回答 [E1]', status: 'answered', evidence_cards: [{ chunk_id: 'one', citation_id: 'E1', is_cited: true, text: '证据' }], timings: { total_ms: 20 } } }
+const preparedResponse = { success: true, data: { ...finalResponse.data, answer_mode: 'prepared_answer' } }
 
-test('fixed quick cards send directly while disconnected, without simulated thinking or a prepared badge', async () => {
+test('an early prepared result stays private through 9.999 seconds and publishes at 10 seconds', async () => {
+  const { component, requests, clock } = loadPage(10000)
+  const pending = component.sendQuickPrompt('铅暴露与高血压')
+  assert.equal(requests.length, 1, 'Request starts immediately, without a display timer')
+  assert.equal(clock.pending(), 0)
+  clock.advance(100); requests[0].resolve(preparedResponse); await flush()
+  const answer = component.chatHistory.value.at(-1)
+  assert.equal(clock.pending(), 1)
+  clock.advance(9899); await flush()
+  assert.equal(answer.loading, true)
+  assert.equal(component.isGenerating.value, true)
+  assert.equal(component.canSend.value, false)
+  assert.equal(answer.content, '')
+  assert.equal(answer.partialContent, '')
+  assert.equal(answer.evidenceCards.length, 0)
+  assert.equal(component.citationIds(answer).length, 0)
+  clock.advance(1); await pending
+  assert.equal(answer.loading, false)
+  assert.equal(answer.content, preparedResponse.data.answer)
+  assert.equal(answer.evidenceCards.length, 1)
+  assert.equal(answer.timings.total_ms, 20, 'Presentation time never becomes provider elapsed time')
+  assert.equal(clock.pending(), 0)
+  assert.match(agentSource, /<RagPending v-if="msg.loading && !msg.partialContent"/)
+  assert.doesNotMatch(agentSource, /正在打开回答/)
+})
+
+test('a prepared response taking over 10 seconds incurs no additional wait', async () => {
+  const { component, requests, clock } = loadPage(10000)
+  const pending = component.sendQuickPrompt('镉暴露与肾损伤')
+  clock.advance(12000); requests[0].resolve(preparedResponse); await pending
+  assert.equal(component.chatHistory.value.at(-1).loading, false)
+  assert.equal(clock.pending(), 0)
+  assert.equal(clock.now(), 12000)
+})
+
+test('leaving during the prepared wait cancels its timer and cannot publish over a new turn', async () => {
+  for (const hook of ['deactivate', 'unmount']) {
+    const { component, requests, hooks, clock } = loadPage(10000)
+    const first = component.sendQuickPrompt('铅暴露与高血压')
+    requests[0].resolve(preparedResponse); await flush(); clock.advance(1000)
+    assert.equal(clock.pending(), 1)
+    hooks[hook](); await first
+    assert.equal(clock.pending(), 0)
+    const interrupted = component.chatHistory.value.at(-1)
+    assert.equal(interrupted.content, '')
+    assert.equal(interrupted.evidenceCards.length, 0)
+    assert(interrupted.error)
+    assert.equal(requests[0].options.signal.aborted, true)
+    const second = component.sendQuickPrompt('镉暴露与肾损伤')
+    requests[1].resolve(preparedResponse); await flush()
+    clock.advance(9000); await flush()
+    assert.equal(component.chatHistory.value.at(-1).loading, true)
+    assert.equal(component.chatHistory.value.at(-1).content, '')
+    clock.advance(1000); await second
+    assert.equal(component.chatHistory.value.at(-1).content, preparedResponse.data.answer)
+    assert.equal(interrupted.content, '')
+    assert.equal(clock.pending(), 0)
+  }
+})
+
+test('prepared transport failures and empty prepared answers are immediate, with no display wait', async () => {
+  for (const response of [{ success: false, error: 'network failed' }, { success: true, data: { answer: '', answer_mode: 'prepared_answer', status: 'insufficient_evidence' } }]) {
+    const { component, requests, clock } = loadPage(10000)
+    const pending = component.sendQuickPrompt('铅暴露与高血压')
+    requests[0].resolve(response); await pending
+    const answer = component.chatHistory.value.at(-1)
+    assert(answer.error)
+    assert.equal(answer.loading, false)
+    assert.equal(answer.content, '')
+    assert.equal(clock.pending(), 0)
+    assert.equal(clock.now(), 0)
+  }
+})
+
+test('a fixed question falling back to real streaming and later follow-ups never receive the display wait', async () => {
+  const { component, requests, clock } = loadPage(10000)
+  const first = component.sendQuickPrompt('铅暴露与高血压')
+  requests[0].options.onStatus('synthesizing'); requests[0].options.onDelta('实时内容')
+  assert.equal(component.chatHistory.value.at(-1).partialContent, '实时内容')
+  requests[0].resolve(finalResponse); await first
+  assert.equal(clock.pending(), 0)
+  assert.equal(clock.now(), 0)
+  await component.refreshStatus(); component.userInput.value = '铅暴露与高血压'
+  const followup = component.sendMessage()
+  assert.equal(requests[1].options.history.length, 2)
+  requests[1].options.onDelta('追问实时内容')
+  assert.equal(component.chatHistory.value.at(-1).partialContent, '追问实时内容')
+  requests[1].resolve(finalResponse); await followup
+  assert.equal(clock.pending(), 0)
+  assert.equal(clock.now(), 0)
+})
+
+test('fixed quick cards send directly while disconnected, with existing preparation animation and without prepared badge', async () => {
   for (const question of ['铅暴露与高血压', '镉暴露与肾损伤', '砷与镉复合暴露']) {
     const { component, requests } = loadPage()
     const pending = component.sendQuickPrompt(question)

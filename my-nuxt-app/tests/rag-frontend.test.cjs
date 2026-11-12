@@ -17,6 +17,7 @@ const evaluate = (source, context = {}) => {
   const exports = {}
   const loadModule = name => {
     if (name === '~/utils/agentStream') return evaluate(fs.readFileSync(path.join(root, 'app/utils/agentStream.ts'), 'utf8'))
+    if (name === '~/utils/riskPresentation') return evaluate(fs.readFileSync(path.join(root, 'app/utils/riskPresentation.ts'), 'utf8'), { performance, setTimeout, clearTimeout })
     const asset = /^~\/(assets\/illustrations\/(?:prompts|workflow)\/[\w-]+\.svg)\?no-inline$/.exec(name)
     if (asset) {
       assert.ok(fs.existsSync(path.join(root, 'app', asset[1])), `Missing illustration: ${asset[1]}`)
