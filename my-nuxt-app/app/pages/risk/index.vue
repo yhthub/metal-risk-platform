@@ -54,10 +54,9 @@
           <p>调查周期：{{ batchIntake.provenance.cycle }}。BMI 按同周期参与者编号关联原始身体测量数据；模型结果均在点击后计算。</p>
           <ul><li v-for="note in batchIntake.provenance.limitations" :key="note">{{ note }}</li></ul>
         </details>
-        <div class="gemini-thinking-container" v-if="isReasoning || requestLogs.length || reasoningComplete">
-          <div class="thinking-header" @click="isThinkingExpanded = !isThinkingExpanded"><div class="t-left"><svg class="sparkle-icon" :class="{ spinning: isReasoning }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9L12 2Z" fill="currentColor" /></svg><span class="t-text">{{ isReasoning ? '正在请求真实模型计算…' : '查看本次真实请求记录' }}</span></div><el-icon class="chevron-icon" :class="{ rotated: isThinkingExpanded }"><ArrowDown /></el-icon></div>
-          <div class="thinking-body" v-show="isThinkingExpanded"><ul class="think-steps"><li v-for="(entry, index) in requestLogs" :key="index" class="t-step active">{{ entry }}</li></ul></div>
-        </div>
+        <RiskAnalysisProgress v-if="isReasoning || requestLogs.length || reasoningComplete"
+          class="gemini-thinking-container" :status="analysisProgressState" :entries="requestLogs"
+          :scope="mode === 'batch' && !showIndividualDetail ? 'batch' : 'individual'" :error="predictionError" />
         <section v-if="mode === 'batch' && cohortResult" class="cohort-results">
           <RiskCohortDashboard :result="cohortResult" :target="selectedTarget" :target-options="targetOptions" :warning-threshold="cohortWarningThreshold" @update:warning-threshold="cohortWarningThreshold = $event" @select-target="selectedTarget = $event" @inspect-person="inspectCohortPerson" />
           <div class="bottom-action-bar cohort-action-bar"><el-button type="primary" @click="goToPlan">进入方案推荐</el-button><el-button type="success" plain :icon="Document" @click="goToReportPage">群体分析报告</el-button><el-button @click="downloadCompositeWarning">下载综合预警排序</el-button><el-button @click="downloadCohortSummary">下载全群汇总</el-button><el-button @click="downloadCohortRanking">下载所选结局排序</el-button><el-button @click="downloadAllCohortRecords">下载全部对象结果</el-button></div>
@@ -130,7 +129,7 @@ import { PRODUCT_SHORT_NAME } from '~/utils/product'
 import riskArt from '~/assets/illustrations/workflow/risk-assessment.svg?no-inline'
 import { riskTargetOptions as targetOptions } from '~/utils/causalNavigation'
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, ArrowDown, Document, WarningFilled, Download } from '@element-plus/icons-vue'
+import { ArrowLeft, Document, WarningFilled, Download } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
 import { EDUCATION_OPTIONS, INTERVAL_NOTE, MARITAL_OPTIONS, METAL_FIELDS, PREDICTION_SCOPE_NOTE, SMOKING_OPTIONS, batchPredictionCsv, buildPredictionRequest, clonePrediction, createParticipantCode, createPredictionDraft, participantCode, downloadPrediction, formatPredictionNumber, measurementErrors, predictionHasValue, predictionReason } from '~/utils/riskPrediction'
@@ -195,7 +194,12 @@ let planExperienceRunning = false
 const demoNotice = ref('')
 const intakeNotice = ref('')
 const isReasoning = ref(false)
-const isThinkingExpanded = ref(true)
+// RISK_PROGRESS_STATE_START
+const analysisProgressState = ref<'idle' | 'running' | 'success' | 'error' | 'interrupted'>('idle')
+watch(isReasoning, pending => {
+  if (!pending && analysisProgressState.value === 'running') analysisProgressState.value = 'interrupted'
+}, { flush: 'sync' })
+// RISK_PROGRESS_STATE_END
 const requestLogs = ref<string[]>([])
 const reasoningComplete = computed(() => !!dashboard.value)
 const charts = computed(() => dashboard.value?.charts)
@@ -230,7 +234,7 @@ const downloadCohortSummary = () => { if (cohortResult.value) downloadCohortCsv(
 const downloadCohortRanking = () => { if (cohortResult.value) downloadCohortCsv(cohortRankingCsv(cohortResult.value, selectedTarget.value), selectedTarget.value + '_ranking') }
 const downloadCompositeWarning = () => { if (cohortResult.value) downloadCohortCsv(warningRankingCsv(buildCohortWarning(cohortResult.value, cohortWarningThreshold.value)), 'composite_warning') }
 const downloadAllCohortRecords = () => { if (cohortResult.value) downloadCohortCsv(batchPredictionCsv(cohortResult.value), 'all_records') }
-const handleFileRemove = () => { epoch++; if (mode.value === 'individual') draft.value = createPredictionDraft(createParticipantCode()); intake.value = null; batchIntake.value = null; invalidate(); clearCharts(); requestLogs.value = []; isReasoning.value = false }
+const handleFileRemove = () => { epoch++; if (mode.value === 'individual') draft.value = createPredictionDraft(createParticipantCode()); intake.value = null; batchIntake.value = null; invalidate(); clearCharts(); analysisProgressState.value = 'idle'; requestLogs.value = []; isReasoning.value = false }
 const confirmInputs = () => {
   inputErrors.value = mode.value === 'batch' ? measurementErrors(draft.value.measurements) : buildPredictionRequest(draft.value).errors
   if (!inputErrors.value.length) inputDialog.value = false
@@ -275,11 +279,11 @@ function clearCurrentExplanation() {
 }
 watch(draft, () => {
   if (!applyingGroupDemo && planExperienceId.value !== null) cancelPlanFlow()
-  epoch++; markInputChanged(mode.value); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []; inputErrors.value = []; predictionError.value = ''; demoNotice.value = ''
+  epoch++; markInputChanged(mode.value); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'idle'; isReasoning.value = false; requestLogs.value = []; inputErrors.value = []; predictionError.value = ''; demoNotice.value = ''
 }, { deep: true, flush: 'sync' })
 watch(mode, () => {
   if (planExperienceId.value !== null) cancelPlanFlow()
-  epoch++; markInputChanged(mode.value); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []; predictionError.value = ''; inputErrors.value = []
+  epoch++; markInputChanged(mode.value); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'idle'; isReasoning.value = false; requestLogs.value = []; predictionError.value = ''; inputErrors.value = []
   for (const metal of METAL_FIELDS) draft.value.measurements[metal.key].confirmed = false
 }, { flush: 'sync' })
 watch(() => route.query.mode, value => { if (route.path === '/risk') mode.value = modeFromQuery(value) }, { flush: 'sync' })
@@ -287,7 +291,7 @@ watch(batchIntake, () => {
   resetStaleGroupDemoThreshold()
   if (mode.value !== 'batch' || applyingGroupDemo) return
   if (planExperienceId.value !== null) cancelPlanFlow()
-  epoch++; markInputChanged('batch'); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []
+  epoch++; markInputChanged('batch'); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'idle'; isReasoning.value = false; requestLogs.value = []
   for (const metal of METAL_FIELDS) draft.value.measurements[metal.key].confirmed = false
 }, { deep: true, flush: 'sync' })
 watch([selectedTarget, selectedRow], () => {
@@ -436,15 +440,15 @@ async function refreshSelectedDashboard(source: PredictionRequest) {
   const completionTicket = mode.value === 'individual' ? captureAnalysis('individual') : null
   const current = ++epoch
   clearCurrentExplanation()
-  predictionError.value = ''; isReasoning.value = true; isThinkingExpanded.value = true
+  predictionError.value = ''; analysisProgressState.value = 'running'; isReasoning.value = true
   lastDashboardRequest.value = { input: clonePrediction(input), target }
   requestLogs.value = ['已核对本次对象与测量口径：' + (input.person.id || '未提供编号'), '已发送真实模型请求：' + (targetOptions.find(item => item.value === target)?.label || target)]
   const response: any = await api.getPredictionDashboard({ input, target })
   if (current !== epoch || !active || target !== selectedTarget.value) return
-  isReasoning.value = false
   if (!response.success || response.data?.charts?.target !== target || !Array.isArray(response.data?.prediction?.results)) {
     predictionError.value = response.error || '未得到符合契约的真实模型响应；没有生成模拟图表。'
     requestLogs.value.push('请求未完成：' + predictionError.value)
+    analysisProgressState.value = 'error'; isReasoning.value = false
     return
   }
   const received = response.data as DashboardResponse
@@ -456,6 +460,7 @@ async function refreshSelectedDashboard(source: PredictionRequest) {
   requestLogs.value.push('模型返回12项真实结局，' + dashboard.value.prediction.results.filter(predictionHasValue).length + '项提供探索性估计。')
   requestLogs.value.push('局部解释：' + (dashboard.value.charts.explanation.status === 'AVAILABLE' ? '已由原生模型计算 SHAP' : chartReason(dashboard.value.charts.explanation)))
   requestLogs.value.push('敏感性曲线与双金属网格：' + (dashboard.value.charts.dose_response.status === 'AVAILABLE' && dashboard.value.charts.joint_response.status === 'AVAILABLE' ? '真实输入扰动计算完成' : '部分图表不足，保留原因'))
+  analysisProgressState.value = 'success'; isReasoning.value = false
   await initDashboardCharts()
 }
 async function startReasoning() {
@@ -487,13 +492,13 @@ async function runBatch() {
   const fileId = batchIntake.value.file_id
   const completionTicket = captureAnalysis('batch')
   suppressSelection = true
-  invalidate(); clearCharts(); showIndividualDetail.value = false; isReasoning.value = true; isThinkingExpanded.value = true
-  requestLogs.value = ['已核对全文件样本、单位和分析物；正在一次完成全部对象的12项真实指标估计，非分页推理。']
+  invalidate(); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'running'; isReasoning.value = true
+  requestLogs.value = ['已核对全文件样本、单位和分析物。', '已提交整份文件分析请求，覆盖全部对象的12项指标。']
   const response: any = await api.predictCohort({ file_id: fileId, measurements: clonePrediction(draft.value.measurements) })
   if (current !== epoch || !active || mode.value !== 'batch' || batchIntake.value?.file_id !== fileId) { suppressSelection = false; return }
   const completenessError = response.success ? cohortResponseError(response.data) : null
   if (!response.success || completenessError || response.data?.file_id !== fileId) {
-    isReasoning.value = false; suppressSelection = false
+    analysisProgressState.value = 'error'; isReasoning.value = false; suppressSelection = false
     predictionError.value = response.error || completenessError || '返回结果不属于当前全群文件，未显示群体结论。'
     requestLogs.value.push('整份文件分析未完成：' + predictionError.value)
     return
@@ -502,9 +507,9 @@ async function runBatch() {
   cohortResult.value = response.data
   markAnalysisComplete(completionTicket, response.data)
   selectedRow.value = null
-  isReasoning.value = false
   requestLogs.value.push('整份文件 ' + response.data.total_records + ' 条已全部处理；有效输入 ' + response.data.processed_records + ' 人，跳过 ' + response.data.skipped_records + ' 人（保留原因）。')
-  requestLogs.value.push('默认展示全群综合相对预警、各结局分布与统计；没有自动选取个人代表群体。')
+  requestLogs.value.push('已整理全群综合相对预警、各结局分布与统计。')
+  analysisProgressState.value = 'success'; isReasoning.value = false
   await nextTick()
   suppressSelection = false
 }
@@ -522,7 +527,7 @@ async function inspectCohortPerson(rowNumber: number) {
   await refreshSelectedDashboard(clonePrediction(record.input))
 }
 function closeIndividualDetail() {
-  epoch++; showIndividualDetail.value = false; selectedRow.value = null; isReasoning.value = false; clearCurrentExplanation()
+  epoch++; showIndividualDetail.value = false; selectedRow.value = null; analysisProgressState.value = cohortResult.value ? 'success' : 'idle'; isReasoning.value = false; clearCurrentExplanation()
   requestLogs.value = cohortResult.value ? ['整份文件分析已完成，当前展示全部对象的群体视角。'] : []
 }
 function applyIntakeContext() {
@@ -692,25 +697,6 @@ $color-danger: #EF4444;
 .risk-ready img { display:block; flex:none; width:clamp(72px,9vw,126px); height:auto; }
 .risk-ready h2 { margin:0 0 4px; font-size:clamp(16px,1.3vw,19px); line-height:1.5; color:$text-main; }
 .risk-ready p { margin:0; max-width:36em; font-size:13px; line-height:1.7; color:$text-muted; text-wrap:balance; }
-
-.gemini-thinking-container {
-  background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 12px; margin-bottom: 30px; overflow: hidden; transition: all 0.3s ease; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.02);
-  .thinking-header { padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none;
-    .t-left { display: flex; align-items: center; gap: 12px; }
-    .sparkle-icon { width: 22px; height: 22px; color: #2563EB; }
-    .spinning { animation: spin 2s linear infinite; }
-    .t-text { font-size: 1.05rem; font-weight: 700; color: #1E3A8A; }
-    .chevron-icon { color: #60A5FA; transition: transform 0.3s; &.rotated { transform: rotate(180deg); } }
-  }
-  .thinking-body { padding: 0 24px 24px 60px; }
-  .think-steps { list-style: none; padding: 0; margin: 0; border-left: 2px solid #DBEAFE; padding-left: 16px; }
-  .t-step { font-size: 0.95rem; color: #64748B; margin-bottom: 12px; position: relative;
-    &::before { content: ''; position: absolute; left: -21px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: #DBEAFE; }
-    &.active { color: #1E40AF; font-weight: 600; &::before { background: #3B82F6; box-shadow: 0 0 8px rgba(59, 130, 246, 0.6); } }
-  }
-}
-
-@keyframes spin { 100% { transform: rotate(360deg); } }
 
 .results-dashboard { animation: fadeIn 0.6s ease-out forwards; }
 
@@ -895,12 +881,6 @@ $color-danger: #EF4444;
   .dashboard-controls > .el-button-group :deep(.el-button) { flex: 1; }
   .dashboard-controls > :deep(.el-button) { margin-left: 0; max-width: 100%; height: auto; min-height: 40px; white-space: normal; line-height: 1.6; }
   .dashboard-controls .version-note { width: 100%; margin-left: 0; overflow-wrap: anywhere; }
-  .gemini-thinking-container .thinking-header { padding: 14px; gap: 10px; }
-  .gemini-thinking-container .thinking-header .t-left { min-width: 0; gap: 8px; }
-  .gemini-thinking-container .thinking-header .sparkle-icon { flex-shrink: 0; }
-  .gemini-thinking-container .thinking-header .t-text { font-size: 13px; line-height: 1.7; }
-  .gemini-thinking-container .thinking-body { padding: 0 16px 16px 25px; }
-  .gemini-thinking-container .t-step { font-size: 12px; overflow-wrap: anywhere; }
   .alert-conclusion-banner { padding: 16px; gap: 10px; }
   .alert-conclusion-banner .a-icon { font-size: 22px; flex-shrink: 0; }
   .alert-conclusion-banner .a-content { min-width: 0; }
