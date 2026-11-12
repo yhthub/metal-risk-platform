@@ -2,6 +2,15 @@
  * API 调用 composable
  * 用于前后端通信
  */
+import { readAgentStream } from '~/utils/agentStream'
+import type { AgentStreamCallbacks } from '~/utils/agentStream'
+
+type AgentChatOptions = {
+  model?: string
+  knowledgeBases?: string[]
+  enableDeepThink?: boolean
+  history?: { role: 'user' | 'assistant'; content: string }[]
+}
 
 // 仅保存在当前浏览器运行内存中，不写入存储、URL 或构建配置。
 let sessionApiKey = ''
@@ -158,27 +167,63 @@ export const useApi = () => {
   const predictCohort = async (body: any) => await request('/api/risk/predict-cohort', { method: 'POST', body, timeout: 600000 })
   const getPredictionDashboard = async (body: any) => await request('/api/risk/dashboard', { method: 'POST', body, timeout: 120000 })
 
-  /**
-   * 发送智能问答消息给 Agent (集成双通路真实循证检索)
-   */
-  const agentChat = async (message: string, options: {
-    model?: string
-    knowledgeBases?: string[]
-    enableDeepThink?: boolean
-    history?: { role: 'user' | 'assistant'; content: string }[]
-  } = {}) => {
+  const agentChatBody = (message: string, options: AgentChatOptions) => ({
+    message,
+    model: options.model || undefined,
+    knowledge_bases: options.knowledgeBases || [],
+    enable_deep_think: options.enableDeepThink !== false,
+    history: (options.history || []).slice(-12).map(item => ({ role: item.role, content: item.content.slice(0, 8000) }))
+  })
+  /** Preserve the non-streaming API for existing callers. */
+  const agentChat = async (message: string, options: AgentChatOptions = {}) => {
     return await request('/api/agent/chat', {
       method: 'POST',
       // Covers the current two-pass generation budget while bounding stalled connections.
       timeout: 420000,
-      body: {
-        message,
-        model: options.model || undefined,
-        knowledge_bases: options.knowledgeBases || [],
-        enable_deep_think: options.enableDeepThink !== false,
-        history: (options.history || []).slice(-12).map(item => ({ role: item.role, content: item.content.slice(0, 8000) }))
-      }
+      body: agentChatBody(message, options)
     })
+  }
+
+  /** One POST, no automatic replay: a disconnected partial response is a failed turn. */
+  const agentChatStream = async (message: string, options: AgentChatOptions & AgentStreamCallbacks & { signal?: AbortSignal } = {}) => {
+    const controller = new AbortController()
+    let timedOut = false
+    let statusCode: number | null = null
+    const abort = () => controller.abort()
+    options.signal?.addEventListener('abort', abort, { once: true })
+    const deadline = setTimeout(() => { timedOut = true; controller.abort() }, 420000)
+    try {
+      if (options.signal?.aborted) controller.abort()
+      if (controller.signal.aborted) throw new Error('回答已中断，请重新提问。')
+      const response = await fetch(`${apiBase}/api/agent/chat/stream`, {
+        method: 'POST', credentials: 'same-origin', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...(sessionApiKey ? { Authorization: `Bearer ${sessionApiKey}` } : {}) },
+        body: JSON.stringify(agentChatBody(message, options))
+      })
+      if (!response.ok) {
+        statusCode = response.status
+        let detail: any
+        try { detail = (await response.json())?.detail } catch { /* generic HTTP error below */ }
+        const message = typeof detail === 'string' ? detail : Array.isArray(detail) ? detail.map(item => item.msg).join('；') : detail?.message
+        throw new Error(message || `问答服务请求失败（${statusCode}）。`)
+      }
+      if (!response.headers.get('content-type')?.toLowerCase().includes('text/event-stream') || !response.body) throw new Error('未收到流式回答，请稍后重新提问。')
+      const data = await readAgentStream(response.body, options, controller.signal)
+      if (controller.signal.aborted) throw new Error('回答已中断，请重新提问。')
+      return { success: true as const, data }
+    } catch (error: any) {
+      if (statusCode === 401) for (const listener of accessRequiredListeners) { try { listener() } catch { /* keep request failure */ } }
+      return {
+        success: false as const, data: null, statusCode, cancelled: controller.signal.aborted && !timedOut,
+        error: timedOut ? '等待回答超时，请稍后重试。' : controller.signal.aborted ? '回答已中断，请重新提问。'
+          : statusCode === 401 ? '访问密钥无效或未提供（401）。请填写有效密钥后刷新状态。'
+          : statusCode === 403 ? '服务拒绝访问（403）。请确认部署访问权限与密钥配置。'
+          : error?.message || '问答请求失败'
+      }
+    } finally {
+      clearTimeout(deadline)
+      options.signal?.removeEventListener('abort', abort)
+    }
   }
 
   /**
@@ -210,6 +255,7 @@ export const useApi = () => {
     previewCleanedData,
     downloadCleanedData,
     agentChat,
+    agentChatStream,
     searchEvidence,
     searchDualPathEvidence,
     getKnowledgeBases,

@@ -48,14 +48,19 @@
           </section>
 
           <section v-else class="message-list" aria-label="问答记录" aria-live="polite" aria-relevant="additions text">
-            <article v-for="msg in chatHistory" :key="msg.id" :class="['message', msg.role]">
-              <div class="message-body" :class="{ 'pending-body': msg.loading }">
-                <div v-if="msg.role === 'assistant' && !msg.loading" class="assistant-heading">
+            <article v-for="msg in chatHistory" :key="msg.id" :class="['message', msg.role]"
+              :data-answer-state="msg.role === 'assistant' ? msg.error ? 'error' : msg.loading ? msg.partialContent ? 'streaming' : 'pending' : 'completed' : undefined">
+              <div class="message-body" :class="{ 'pending-body': msg.loading && !msg.partialContent }">
+                <div v-if="msg.role === 'assistant' && (!msg.loading || msg.partialContent)" class="assistant-heading">
                   <RagAvatar role="assistant" class="assistant-avatar" />
                   <div class="message-label">医学知识助手</div>
                 </div>
                 <div v-else-if="msg.role === 'user'" class="message-label">你</div>
-                <RagPending v-if="msg.loading" />
+                <RagPending v-if="msg.loading && !msg.partialContent" />
+                <template v-else-if="msg.loading">
+                  <p class="stream-status" data-stream-status role="status"><span class="stream-status-dot" aria-hidden="true" />{{ msg.streamPhase === 'validating' ? '正在整理回答与引用' : '正在生成回答' }}<span>内容尚未完成，参考资料将在完成后显示</span></p>
+                  <div class="streaming-answer" data-streaming-answer aria-live="off"><RagAnswer :content="msg.partialContent || ''" :citation-ids="[]" /></div>
+                </template>
                 <div v-else-if="msg.error" class="answer-error" role="alert">
                   <strong>这次回答未能完成</strong><p>{{ friendlyError(msg.error) }}</p><button @click="retryQuestion(msg)">重新提问 <span aria-hidden="true">↗</span></button>
                 </div>
@@ -107,11 +112,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Collection, DocumentCopy, InfoFilled, Plus, Position, RefreshRight } from '@element-plus/icons-vue'
 import { plainAnswer, sourceLabel, sourceUrl, retrievalPresentation, chatAvailability, isGeneralKnowledgeAnswer, generalKnowledgeNotice, responseEvidence } from '~/utils/ragPresentation'
 import type { EvidenceCard, RagMessage } from '~/utils/ragPresentation'
+import type { AgentStreamPhase } from '~/utils/agentStream'
 import evidenceIllustration from '~/assets/illustrations/workflow/medical-evidence.svg?no-inline'
 import bloodPressureArt from '~/assets/illustrations/prompts/blood-pressure.svg?no-inline'
 import kidneyStudyArt from '~/assets/illustrations/prompts/kidney-study.svg?no-inline'
@@ -120,8 +126,8 @@ import { PRODUCT_SHORT_NAME } from '~/utils/product'
 
 useHead({ title: `医学知识问答 · ${PRODUCT_SHORT_NAME}` })
 
-type VisitorMessage = RagMessage & { generationTruncated?: boolean }
-const { agentChat, getAgentStatus, getModels, setApiKey } = useApi()
+type VisitorMessage = RagMessage & { generationTruncated?: boolean; partialContent?: string; streamPhase?: AgentStreamPhase }
+const { agentChatStream, getAgentStatus, getModels, setApiKey } = useApi()
 const publicDemo = String(useRuntimeConfig().public.publicDemo) === 'true'
 const accessKey = ref('')
 const runtimeStatus = ref<Record<string, any> | null>(null)
@@ -139,6 +145,8 @@ const evidenceDrawerVisible = ref(false)
 const activeDrawerMsg = ref<VisitorMessage | null>(null)
 const selectedCitation = ref('')
 let nextMessageId = 0
+let activeGeneration: { controller: AbortController; messageId: number } | null = null
+let streamScrollScheduled = false
 
 const quickPrompts = [
   { id: 'blood-pressure', label: '暴露与健康', question: '铅暴露与高血压', art: bloodPressureArt },
@@ -186,6 +194,8 @@ const answerNotices = (msg: VisitorMessage) => {
   return notices
 }
 const friendlyError = (error: string) => {
+  if (/已中断|离开页面|AbortError/i.test(error)) return '本次回答已中断。问题已保留，可重新提问。'
+  if (/尚未收到完整结果|流式回答|增量格式/.test(error)) return '回答传输未能完成，请重新提问。'
   if (/401|403|访问密钥|unauthori[sz]ed|forbidden/i.test(error)) return publicDemo ? '服务访问暂时受限，请稍后重试。' : '访问验证未通过，请检查访问设置。'
   if (/429|busy|繁忙/i.test(error)) return '当前提问较多，请稍后重试。'
   if (/timeout|timed out|504|超时/i.test(error)) return '等待回答超时，请稍后重试或缩短问题。'
@@ -215,6 +225,14 @@ const refreshStatus = async () => {
 const applyAccessKey = () => { if (publicDemo) return; setApiKey(accessKey.value); accessKey.value = ''; refreshStatus() }
 const clearAccessKey = () => { if (publicDemo) return; setApiKey(''); accessKey.value = ''; refreshStatus() }
 const scrollToBottom = async () => { await nextTick(); messageListRef.value?.scrollTo({ top: messageListRef.value.scrollHeight, behavior: 'smooth' }) }
+const scrollPartialAnswer = () => {
+  if (streamScrollScheduled) return
+  streamScrollScheduled = true
+  void nextTick().then(() => {
+    streamScrollScheduled = false
+    messageListRef.value?.scrollTo({ top: messageListRef.value.scrollHeight, behavior: 'auto' })
+  })
+}
 const usePrompt = (prompt: string) => { userInput.value = prompt; inputRef.value?.focus() }
 const handleInputKeydown = (event: KeyboardEvent) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); sendMessage() } }
 const newConversation = () => {
@@ -273,6 +291,15 @@ const copyText = async (content: string) => {
   else ElMessage.error('复制未成功，请选择回答文字后手动复制。')
 }
 const makeMessage = (role: 'user' | 'assistant', content: string): VisitorMessage => ({ id: ++nextMessageId, role, content, loading: false, error: '', status: '', answerMode: '', evidenceSupport: '', evidenceCards: [], boundaries: [], sparseHits: [], denseHits: [], warnings: [], corpusName: corpusName.value, model: {}, retrieval: {}, dualPathSummary: {}, timings: {} })
+const interruptGeneration = () => {
+  const generation = activeGeneration
+  if (!generation) return
+  activeGeneration = null
+  generation.controller.abort()
+  const msg = chatHistory.value.find(item => item.id === generation.messageId)
+  if (msg) { msg.content = ''; msg.partialContent = ''; msg.error = '回答已中断，请重新提问。'; msg.loading = false }
+  isGenerating.value = false
+}
 const sendMessage = async () => {
   const question = userInput.value.trim()
   if (!question || isGenerating.value) return
@@ -288,17 +315,34 @@ const sendMessage = async () => {
   chatHistory.value.push(makeMessage('user', question))
   const responseMessage = makeMessage('assistant', '')
   responseMessage.loading = true
+  responseMessage.partialContent = ''
+  responseMessage.streamPhase = 'preparing'
   chatHistory.value.push(responseMessage)
-  const messageIndex = chatHistory.value.length - 1
+  const generation = { controller: new AbortController(), messageId: responseMessage.id }
+  activeGeneration = generation
+  const currentMessage = () => activeGeneration === generation ? chatHistory.value.find(item => item.id === generation.messageId) : undefined
   userInput.value = ''; isGenerating.value = true; scrollToBottom()
   try {
-    const result = await agentChat(question, { model: currentModel.value, history: history.slice(-12), enableDeepThink: enableDeepThink.value })
+    const result = await agentChatStream(question, {
+      model: currentModel.value, history: history.slice(-12), enableDeepThink: enableDeepThink.value, signal: generation.controller.signal,
+      onStatus: phase => { const msg = currentMessage(); if (msg) msg.streamPhase = phase },
+      onDelta: text => {
+        const msg = currentMessage()
+        if (!msg) return
+        const list = messageListRef.value
+        const follow = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 160
+        msg.partialContent = (msg.partialContent || '') + text
+        if (follow) scrollPartialAnswer()
+      }
+    })
+    const msg = currentMessage()
+    if (!msg) return
     if (!result.success || !result.data) throw new Error(result.error || '问答请求失败')
     const data = result.data as Record<string, any>
     const content = plainAnswer(data)
     if (!content && data.status !== 'insufficient_evidence') throw new Error('后端未返回回答内容，不能判定生成成功。')
-    const msg = chatHistory.value[messageIndex]!
     msg.content = content || '检索结果不足以生成有依据的回答。'
+    msg.partialContent = ''
     msg.status = String(data.status || 'answered'); msg.answerMode = String(data.answer_mode || ''); msg.evidenceSupport = String(data.evidence_support || '')
     Object.assign(msg, responseEvidence(data))
     msg.warnings = Array.isArray(data.warnings) ? data.warnings.map(String) : []
@@ -308,10 +352,18 @@ const sendMessage = async () => {
     msg.timings = data.timings && typeof data.timings === 'object' ? data.timings : {}
     msg.corpusName = data.corpus?.name || corpusName.value
     msg.generationTruncated = data.generation_truncated === true
-  } catch (error: any) { chatHistory.value[messageIndex]!.error = error?.message || '问答请求失败' }
-  finally { chatHistory.value[messageIndex]!.loading = false; isGenerating.value = false; scrollToBottom() }
+  } catch (error: any) {
+    const msg = currentMessage()
+    if (msg) { msg.content = ''; msg.partialContent = ''; msg.error = error?.message || '问答请求失败' }
+  } finally {
+    const msg = currentMessage()
+    if (msg) { msg.loading = false; activeGeneration = null; isGenerating.value = false; scrollToBottom() }
+  }
 }
 onMounted(refreshStatus)
+// Keep completed conversations cached; an unfinished streamed turn is interrupted on departure.
+onDeactivated(interruptGeneration)
+onBeforeUnmount(interruptGeneration)
 </script>
 
 <style scoped>
@@ -394,6 +446,10 @@ onMounted(refreshStatus)
 .answer-error strong { font-size: 14px; font-weight: 500; }
 .answer-error p { font-size: 13px; line-height: 1.8; margin: 9px 0 12px; }
 .answer-error button { border: 0; background: none; color: #a56856; font-size: 12px; padding: 0; cursor: pointer; }
+.streaming-answer { overflow-wrap: anywhere; line-height: 1.85; }
+.stream-status { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 14px; color: #4d8198; font-size: 12px; line-height: 1.7; }
+.stream-status > span:last-child { color: #8799aa; font-size: 11px; }
+.stream-status-dot { width: 5px; height: 5px; flex: none; border-radius: 50%; background: #6b9ca9; }
 .answer-actions { display: flex; align-items: center; gap: 18px; margin-top: 19px; }
 .answer-actions button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; font-size: 12px; color: #8b9bae; padding: 4px 0; cursor: pointer; }
 .answer-actions .references-button { color: #5787af; }

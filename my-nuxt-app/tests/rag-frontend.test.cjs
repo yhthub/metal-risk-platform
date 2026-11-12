@@ -16,14 +16,15 @@ const compileTs = source => {
 const evaluate = (source, context = {}) => {
   const exports = {}
   const loadModule = name => {
-    const asset = /^~\/(assets\/illustrations\/prompts\/[\w-]+\.svg)\?no-inline$/.exec(name)
+    if (name === '~/utils/agentStream') return evaluate(fs.readFileSync(path.join(root, 'app/utils/agentStream.ts'), 'utf8'))
+    const asset = /^~\/(assets\/illustrations\/(?:prompts|workflow)\/[\w-]+\.svg)\?no-inline$/.exec(name)
     if (asset) {
       assert.ok(fs.existsSync(path.join(root, 'app', asset[1])), `Missing illustration: ${asset[1]}`)
       return { default: asset[1] }
     }
     return context.require(name)
   }
-  vm.runInNewContext(compileTs(source), { exports, URL, useHead: () => {}, ...context, require: loadModule })
+  vm.runInNewContext(compileTs(source), { exports, URL, AbortController, useHead: () => {}, ...context, require: loadModule })
   return exports
 }
 const helpers = evaluate(fs.readFileSync(path.join(root, 'app/utils/ragPresentation.ts'), 'utf8'))
@@ -198,7 +199,7 @@ check('starter prompts and placeholder use the three verified focused topics', (
       const installedKeys = []
       const publicComponent = evaluate(parsed.descriptor.scriptSetup.content + '\nexport { publicDemo, applyAccessKey, clearAccessKey };', {
         require: name => {
-          if (name === 'vue') return { ref, computed, nextTick: async () => {}, onMounted: () => {} }
+          if (name === 'vue') return { ref, computed, nextTick: async () => {}, onMounted: () => {}, onDeactivated: () => {}, onBeforeUnmount: () => {} }
           if (name === 'element-plus') return { ElMessage: {} }
           if (name === '~/utils/ragPresentation') return helpers
           if (name === '~/utils/product') return product
@@ -224,7 +225,7 @@ check('starter prompts and placeholder use the three verified focused topics', (
   let nextResponse = { answer: 'actual answer', evidence_cards: [], sparse_hits: [], dense_hits: [], warnings: [], status: 'answered', model: { name: 'Llama-3.1-8B' } }
   const component = evaluate(parsed.descriptor.scriptSetup.content + '\nexport { refreshStatus, sendMessage, userInput, chatHistory, canSend, messageRetrieval, retrievalState, answerContent, answerNotices, referenceCards, citationIds, openEvidenceDrawer, openCitation, evidenceDrawerVisible, selectedCitation, handleInputKeydown, newConversation, retryQuestion, friendlyError };', {
     require: name => {
-      if (name === 'vue') return { ref, computed, nextTick: async () => {}, onMounted: () => {} }
+      if (name === 'vue') return { ref, computed, nextTick: async () => {}, onMounted: () => {}, onDeactivated: () => {}, onBeforeUnmount: () => {} }
       if (name === 'element-plus') return { ElMessage: { warning: () => {}, error: () => {}, success: () => {} } }
       if (name === '~/utils/ragPresentation') return helpers
       if (name === '~/utils/product') return product
@@ -237,7 +238,7 @@ check('starter prompts and placeholder use the three verified focused topics', (
       setApiKey: () => {},
       getAgentStatus: async () => ({ success: true, data: { status: 'healthy', can_chat: serverModelReady, general_fallback_enabled: true, corpus: { ready: true, name: 'test', query_encoder_available: true }, model: { ready: serverModelReady }, retrieval: serverRetrieval } }),
       getModels: async () => ({ success: true, data: { default: serverModelName, models: [{ name: serverModelName, ready: true }] } }),
-      agentChat: async (question, options) => { componentCalls.push({ question, options }); if (chatException) throw new Error(chatException); return failChat ? { success: false, error: 'real failure' } : { success: true, data: nextResponse } }
+      agentChatStream: async (question, options) => { componentCalls.push({ question, options }); if (chatException) throw new Error(chatException); return failChat ? { success: false, error: 'real failure' } : { success: true, data: nextResponse } }
     })
   })
   await component.refreshStatus()
@@ -374,7 +375,7 @@ check('starter prompts and placeholder use the three verified focused topics', (
     assert.match(msg.error, /后端未返回回答内容/)
   })
   check('general-answer notice precedes safe Markdown and references are restricted to actual cited cards', () => {
-    assert.equal(source.indexOf('class="general-answer-notice"') < source.indexOf('<RagAnswer'), true)
+    assert.equal(source.indexOf('class="general-answer-notice"') < source.indexOf('<RagAnswer :content="answerContent(msg)"'), true)
     assert.match(source, /v-if="referenceCards\(msg\)\.length"/)
     assert.match(source, /:citation-ids="citationIds\(msg\)"/)
     assert.match(source, /@citation="openCitation\(msg, \$event\)"/)
@@ -414,7 +415,7 @@ check('starter prompts and placeholder use the three verified focused topics', (
   const browserNavigator = {}
   const copyComponent = evaluate(parsed.descriptor.scriptSetup.content + '\nexport { copyText };', {
     require: name => {
-      if (name === 'vue') return { ref, computed, nextTick: async () => {}, onMounted() {} }
+      if (name === 'vue') return { ref, computed, nextTick: async () => {}, onMounted() {}, onDeactivated() {}, onBeforeUnmount() {} }
       if (name === 'element-plus') return { ElMessage: { success: text => copyNotices.push(['success', text]), error: text => copyNotices.push(['error', text]) } }
       if (name === '~/utils/ragPresentation') return helpers
       if (name === '~/utils/product') return product

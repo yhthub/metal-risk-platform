@@ -2,10 +2,12 @@
 import asyncio
 from typing import Literal, List, Optional
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from ..services.corpus_retrieval_service import CorpusUnavailable, RetrievalTimeout
 from ..services.local_llm_service import ModelUnavailableError
 from ..services.rag_agent_service import get_rag_service, RagBusyError, InvalidGenerationError
+from ..services.rag_stream import UnsafeStreamText
 
 router = APIRouter(prefix="/api/agent", tags=["真实本地RAG"])
 EvidenceSource = Literal["pubmed", "textbooks", "statpearls", "normative", "scientific", "guidelines"]
@@ -60,7 +62,7 @@ async def chat(request: ChatRequest):
         raise HTTPException(503, detail=str(error)) from error
     except RagBusyError as error:
         raise HTTPException(429, detail=str(error), headers={"Retry-After": "5"}) from error
-    except InvalidGenerationError as error:
+    except (InvalidGenerationError, UnsafeStreamText) as error:
         raise HTTPException(502, detail=str(error)) from error
     except ValueError as error:
         raise HTTPException(400, detail=str(error)) from error
@@ -80,6 +82,21 @@ async def evidence_search(request: EvidenceSearchRequest):
         raise HTTPException(504, detail=str(error)) from error
     except ValueError as error:
         raise HTTPException(400, detail=str(error)) from error
+
+
+@router.post("/chat/stream")
+async def chat_stream(request: ChatRequest):
+    try:
+        stream = get_rag_service().stream_chat(
+            request.message, [item.model_dump() for item in request.history],
+            request.model, request.enable_deep_think, request.sources)
+    except RagBusyError as error:
+        raise HTTPException(429, detail=str(error), headers={"Retry-After": "5"}) from error
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from error
+    return StreamingResponse(stream.events(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
+    })
 
 
 @router.get("/knowledge-bases")

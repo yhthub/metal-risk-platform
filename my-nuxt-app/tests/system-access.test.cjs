@@ -15,7 +15,10 @@ const compileTs = source => {
 }
 const evaluate = (source, context = {}) => {
   const exports = {}
-  vm.runInNewContext(compileTs(source), { exports, ...context })
+  vm.runInNewContext(compileTs(source), { exports, ...context, require: name => {
+    if (name === '~/utils/agentStream') return evaluate(fs.readFileSync(path.join(root, 'app/utils/agentStream.ts'), 'utf8'))
+    return context.require(name)
+  } })
   return exports
 }
 const apiSource = fs.readFileSync(path.join(root, 'app/composables/useApi.ts'), 'utf8')

@@ -76,6 +76,7 @@ def test_twenty_simultaneous_chats_are_isolated_and_share_four_model_keys(monkey
     finally:
         finish.set()
         service.chat_executor.shutdown(wait=True)
+        service.retrieval_executor.shutdown(wait=True)
 
 
 def test_config_limits_and_hides_model_credentials(monkeypatch):

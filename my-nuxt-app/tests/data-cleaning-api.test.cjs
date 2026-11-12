@@ -14,6 +14,7 @@ let failure = null
 const exportsObject = {}
 vm.runInNewContext(compiled.outputText, {
   exports: exportsObject, Blob, FormData, encodeURIComponent,
+  require: name => { assert.equal(name, '~/utils/agentStream'); return {} },
   useRuntimeConfig: () => ({ public: { apiBase: 'http://127.0.0.1:8001/' } }),
   $fetch: async (url, options) => {
     requests.push({ url, options })

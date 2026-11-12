@@ -84,6 +84,8 @@ class KnowledgeSynthesisTests(unittest.TestCase):
                              events, default_max_tokens=max_tokens)
         retriever = FixtureRetriever(events, count)
         service = RagAgentService(retriever, lambda: model, settings, allow_general_fallback=allow_general)
+        self.addCleanup(service.chat_executor.shutdown, wait=True)
+        self.addCleanup(service.retrieval_executor.shutdown, wait=True)
         service.prompt_budget.checked = True  # Never inspect a tokenizer/model asset.
         return service, retriever, model
 
@@ -103,7 +105,8 @@ class KnowledgeSynthesisTests(unittest.TestCase):
         result = self.chat(service, question, history=history)
         self.assertEqual(len(model.calls), 2)
         self.assertEqual([call["effective_max_tokens"] for call in model.calls], [1800, 3200])
-        self.assertEqual(model.events, ["generate", "search", "generate"])
+        self.assertCountEqual(model.events[:2], ["generate", "search"])
+        self.assertEqual(model.events[2:], ["generate"])
         self.assertNotIn(PRELIMINARY, retriever.calls[0]["query"])
         for call in model.calls:
             self.assertIn(question, self.text(call))
@@ -140,7 +143,7 @@ class KnowledgeSynthesisTests(unittest.TestCase):
     def test_no_hits_returns_the_pre_retrieval_answer_with_an_explicit_provenance_notice(self):
         service, _, model = self.make_service([generated(PRELIMINARY)], count=0)
         result = self.chat(service)
-        self.assertEqual(model.events, ["generate", "search"])
+        self.assertCountEqual(model.events, ["generate", "search"])
         self.assertEqual(model.calls[0]["effective_max_tokens"], 1800)
         self.assertTrue(result["preparation"]["invoked"])
         self.assertTrue(result["preparation"]["used"])
@@ -160,7 +163,7 @@ class KnowledgeSynthesisTests(unittest.TestCase):
                     raise error
                 with patch.object(retriever, "search", side_effect=unavailable):
                     result = self.chat(service)
-                self.assertEqual(model.events, ["generate", "search"])
+                self.assertCountEqual(model.events, ["generate", "search"])
                 self.assertIn(PRELIMINARY, result["answer"])
                 self.assertEqual(result["evidence_cards"], [])
                 self.assertEqual(result["citations"], [])
@@ -186,7 +189,8 @@ class KnowledgeSynthesisTests(unittest.TestCase):
             with self.subTest(verdict=verdict):
                 service, _, model = self.make_service([generated(PRELIMINARY), generated(verdict)])
                 result = self.chat(service)
-                self.assertEqual(model.events, ["generate", "search", "generate"])
+                self.assertCountEqual(model.events[:2], ["generate", "search"])
+                self.assertEqual(model.events[2:], ["generate"])
                 self.assertEqual(result["answer_mode"], "general_knowledge")
                 self.assertEqual(result["answer"], GENERAL_KNOWLEDGE_NOTICE + "\n\n" + PRELIMINARY)
                 self.assertFalse(result["has_retrieval_support"])
@@ -209,7 +213,8 @@ class KnowledgeSynthesisTests(unittest.TestCase):
         retriever.hits[0]["content"] = "Synthetic adult-only sample observed a change. " * 5
         retriever.hits[1]["content"] = "Second synthetic adult sample did not show this change. " * 5
         result = self.chat(service, "Does the synthetic adult observation also apply to children?")
-        self.assertEqual(model.events, ["generate", "search", "generate"])
+        self.assertCountEqual(model.events[:2], ["generate", "search"])
+        self.assertEqual(model.events[2:], ["generate"])
         self.assertIn(initial, self.text(model.calls[1]))
         self.assertNotIn(initial, result["answer"])
         self.assertEqual(result["answer"], final)
@@ -235,7 +240,7 @@ class KnowledgeSynthesisTests(unittest.TestCase):
         draft = "Group means alone cannot establish individual changes.\n\n延伸阅读 [说明](https://example.org/reading)"
         service, _, model = self.make_service([generated(draft)], count=0)
         result = self.chat(service)
-        self.assertEqual(model.events, ["generate", "search"])
+        self.assertCountEqual(model.events, ["generate", "search"])
         self.assertIn(draft, result["answer"])
         self.assertEqual(result["answer_mode"], "general_knowledge")
         self.assertFalse(result["supplemental_links"]["verified_by_retrieval"])
@@ -308,7 +313,8 @@ class KnowledgeSynthesisTests(unittest.TestCase):
         service, _, model = self.make_service(
             [generated("Discard this [E99]."), generated("General explanation. Further reading: [WHO](https://www.who.int/).")], count=0)
         result = self.chat(service)
-        self.assertEqual(model.events, ["generate", "search", "generate"])
+        self.assertCountEqual(model.events[:2], ["generate", "search"])
+        self.assertEqual(model.events[2:], ["generate"])
         self.assertEqual(result["answer_mode"], "general_knowledge")
         self.assertEqual(result["citations"], [])
         self.assertEqual(result["evidence_cards"], [])
@@ -374,7 +380,7 @@ class KnowledgeSynthesisTests(unittest.TestCase):
 
         with patch.object(service.prompt_budget, "count", side_effect=count):
             result = self.chat(service)
-        self.assertEqual(model.events, ["generate", "search"])
+        self.assertCountEqual(model.events, ["generate", "search"])
         self.assertEqual(result["answer_mode"], "general_knowledge")
         self.assertEqual(result["retrieval"]["selected_count"], 0)
         self.assertEqual(result["evidence_cards"], [])

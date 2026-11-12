@@ -20,6 +20,18 @@ const liveAnswerExcerpt = `## 镉暴露与肾损伤的关系
 
 const buttonIds = html => [...html.matchAll(/<button\b[^>]*data-citation-id="(E\d+)"/g)].map(match => match[1])
 
+test('unfinished streamed Markdown formats safely without verified citation buttons', () => {
+  const source = '## 正在生成\n\n**说明**\n\n- 片段 [E1]\n\n<script>alert(1)</script>\n\n[危险链接](javascript:alert(1))\n\n![图](https://example.org/pixel.png)\n\n**尚未闭合'
+  const html = renderRagMarkdown(source, [])
+  assert.match(html, /<h2>正在生成<\/h2>/)
+  assert.match(html, /<strong>说明<\/strong>/)
+  assert.match(html, /<li>片段 \[E1\]<\/li>/)
+  assert.deepEqual(buttonIds(html), [])
+  assert.doesNotMatch(html, /<(?:script|img|button)\b|href="javascript:/i)
+  assert.match(html, /&lt;script&gt;/)
+  assert.match(html, /\*\*尚未闭合/)
+})
+
 test('real answer renders headings, emphasis, lists and only supplied references', () => {
   const html = renderRagMarkdown(liveAnswerExcerpt, ['E1', 'E2', 'E3'])
   assert.match(html, /<h2>镉暴露与肾损伤的关系<\/h2>/)

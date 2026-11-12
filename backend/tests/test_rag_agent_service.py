@@ -80,6 +80,8 @@ class RagOrchestrationTests(unittest.TestCase):
         # These historical guardrail fixtures deliberately retain the frozen
         # strict-retrieval policy, rather than inheriting the website default.
         self.service = RagAgentService(self.retriever, factory, settings, allow_general_fallback=False)
+        self.addCleanup(self.service.chat_executor.shutdown, wait=True)
+        self.addCleanup(self.service.retrieval_executor.shutdown, wait=True)
 
     def chat(self, message="Fixture question", **kwargs):
         return asyncio.run(self.service.chat(message, **kwargs))

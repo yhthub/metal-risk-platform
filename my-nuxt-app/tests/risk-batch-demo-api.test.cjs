@@ -16,6 +16,7 @@ test('fixed demo import uses shared auth, no caller file path and no automatic r
   const exported = {}
   vm.runInNewContext(compiled, {
     exports: exported, Blob, FormData, encodeURIComponent,
+    require: name => { assert.equal(name, '~/utils/agentStream'); return {} },
     useRuntimeConfig: () => ({ public: { apiBase: 'http://127.0.0.1:8000/' } }),
     $fetch: async (url, options) => { calls.push({ url, options }); return { import_result: { file_id: 'FILE-1234abcd' } } },
   })
@@ -36,6 +37,7 @@ test('failed integrity response stays a failure and cannot become a demo result'
   const exported = {}
   vm.runInNewContext(compiled, {
     exports: exported, Blob, FormData, encodeURIComponent,
+    require: name => { assert.equal(name, '~/utils/agentStream'); return {} },
     useRuntimeConfig: () => ({ public: { apiBase: '' } }),
     $fetch: async () => { throw { response: { status: 503 }, data: { detail: '演示资产完整性校验失败' } } },
   })
@@ -50,6 +52,7 @@ test('full cohort inference is one request without a display-page offset or hidd
   const exported = {}
   vm.runInNewContext(compiled, {
     exports: exported, Blob, FormData, encodeURIComponent,
+    require: name => { assert.equal(name, '~/utils/agentStream'); return {} },
     useRuntimeConfig: () => ({ public: { apiBase: '' } }),
     $fetch: async (url, options) => { calls.push({ url, options }); return { complete: true } },
   })

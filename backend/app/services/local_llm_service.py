@@ -2,12 +2,18 @@
 from contextlib import contextmanager, nullcontext
 import threading
 from typing import Dict, List
+import json
+import re
 import requests
 from ..rag_config import RagSettings
 
 
 class ModelUnavailableError(RuntimeError):
     pass
+
+
+class GenerationCancelled(RuntimeError):
+    """The caller disconnected; no later generation should be started."""
 
 
 MODEL_DISABLED_NOTICE = "生成端尚未启用：等待允许供共享网站后端调用的模型接口，当前不会发起模型请求。"
@@ -145,3 +151,142 @@ class LocalLlmService:
 
     def close(self):
         self.session.close()
+
+    def generate_stream(self, messages, *, on_delta, cancel_event=None, max_tokens=None):
+        """Read the provider's real stream, retaining the complete response contract."""
+        if not self.settings.model_enabled:
+            raise ModelUnavailableError(MODEL_DISABLED_NOTICE)
+        output_limit = self.settings.max_tokens if max_tokens is None else max_tokens
+        if type(output_limit) is not int or not 1 <= output_limit <= self.settings.max_tokens:
+            raise ValueError("Per-call output budget must be within the configured maximum")
+        native = self.settings.provider == "ollama"
+        payload = {"model": self.settings.model, "messages": messages, "stream": True}
+        if native:
+            payload.update(options={"temperature": 0, "num_ctx": self.settings.context_window,
+                                    "num_predict": output_limit, "num_batch": 128, "num_thread": 4}, keep_alive="2m")
+        else:
+            payload.update(temperature=0, max_tokens=output_limit)
+            if self.settings.enable_thinking is not None:
+                payload["enable_thinking"] = self.settings.enable_thinking
+
+        def check_cancelled():
+            if cancel_event is not None and cancel_event.is_set():
+                raise GenerationCancelled()
+
+        response = None
+        fallback = False
+        try:
+            check_cancelled()
+            lease = self.key_pool.lease() if self.key_pool else nullcontext(None)
+            with lease as key:
+                response = self.session.post(
+                    self.settings.base_url + ("/api/chat" if native else "/chat/completions"),
+                    json=payload, stream=True, timeout=(5, self.settings.timeout), allow_redirects=False,
+                    **({"headers": {"Authorization": "Bearer " + key}} if key else {}),
+                )
+                if response.status_code in (400, 422):
+                    try:
+                        error = response.json().get("error", {})
+                        message = str(error.get("message", "")).lower()
+                        fallback = error.get("param") == "stream" or bool(re.search(
+                            r"(?:stream(?:ing)?.{0,50}(?:not supported|unsupported|not allowed)|unsupported.{0,30}stream)", message))
+                    except (ValueError, TypeError, AttributeError):
+                        pass
+                if not fallback:
+                    response.raise_for_status()
+                    if not 200 <= response.status_code < 300:
+                        raise requests.HTTPError("Model endpoint did not return HTTP success")
+                    content_type = str(response.headers.get("Content-Type", "")).lower()
+                    if "application/json" in content_type and not native:
+                        # Some compatible providers ignore stream=true. Use this response
+                        # once; never issue another request or imitate typing its text.
+                        result = response.json()
+                        check_cancelled()
+                        reported = result.get("model", self.settings.model)
+                        answer = result["choices"][0]["message"]["content"]
+                        if reported != self.settings.model or not isinstance(answer, str) or not answer.strip():
+                            raise ModelUnavailableError("Model returned an invalid non-streaming response")
+                        finish = result["choices"][0].get("finish_reason")
+                        return {"answer": answer.strip(), "usage": result.get("usage", {}), "model": reported,
+                                "finish_reason": "length" if finish in ("length", "limit") else finish}
+                    parts, usage, finish, completed = [], {}, None, False
+                    output_chars = 0
+
+                    def consume(item):
+                        nonlocal usage, finish, completed, output_chars
+                        if not isinstance(item, dict) or item.get("error"):
+                            raise ValueError("Invalid stream event")
+                        reported = item.get("model", self.settings.model)
+                        if reported != self.settings.model:
+                            raise ModelUnavailableError("Local endpoint returned a different model than configured")
+                        if native:
+                            text = item.get("message", {}).get("content", "")
+                            if item.get("done") is True:
+                                completed = True
+                                finish = item.get("done_reason", "stop")
+                                usage = {"prompt_tokens": item.get("prompt_eval_count"), "completion_tokens": item.get("eval_count")}
+                        else:
+                            if isinstance(item.get("usage"), dict):
+                                usage = item["usage"]
+                            choices = item.get("choices", [])
+                            choice = next((row for row in choices if row.get("index", 0) == 0), None)
+                            text = "" if choice is None else choice.get("delta", {}).get("content", "")
+                            if choice is not None and choice.get("finish_reason") is not None:
+                                finish = choice["finish_reason"]
+                                completed = True
+                        if text is None:
+                            text = ""
+                        if not isinstance(text, str):
+                            raise ValueError("Invalid stream text")
+                        if text:
+                            output_chars += len(text)
+                            if output_chars > max(65536, output_limit * 32):
+                                raise ValueError("Stream output exceeded its bounded buffer")
+                            parts.append(text)
+                            on_delta(text)
+
+                    event_lines = []
+                    event_bytes = 0
+                    done = False
+                    for raw in response.iter_lines(decode_unicode=False):
+                        check_cancelled()
+                        line = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+                        if not isinstance(line, str) or len(line) > 1048576:
+                            raise ValueError("Invalid stream line")
+                        if native:
+                            if line.strip():
+                                consume(json.loads(line))
+                            continue
+                        if line.startswith(":"):
+                            continue
+                        if line.startswith("data:"):
+                            value = line[5:].lstrip(" ")
+                            event_lines.append(value)
+                            event_bytes += len(value)
+                            if event_bytes > 1048576:
+                                raise ValueError("Stream event exceeded its bounded buffer")
+                        elif not line and event_lines:
+                            data = "\n".join(event_lines)
+                            event_lines, event_bytes = [], 0
+                            if data.strip() == "[DONE]":
+                                done = True
+                                break
+                            consume(json.loads(data))
+                    if event_lines and not done:
+                        data = "\n".join(event_lines)
+                        if data.strip() != "[DONE]":
+                            consume(json.loads(data))
+                    check_cancelled()
+                    answer = "".join(parts).strip()
+                    if not completed or not answer:
+                        raise ModelUnavailableError("Model stream ended without a complete answer")
+                    return {"answer": answer, "usage": usage, "model": self.settings.model,
+                            "finish_reason": "length" if finish in ("length", "limit") else finish}
+        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError, AttributeError, UnicodeError) as error:
+            raise ModelUnavailableError(generation_error_message(error)) from error
+        finally:
+            if response is not None:
+                response.close()
+        check_cancelled()
+        # Only a clear rejection of the stream parameter reaches this path.
+        return self.generate(messages, max_tokens=output_limit)

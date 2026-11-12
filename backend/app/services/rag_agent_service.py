@@ -15,7 +15,8 @@ import time
 from typing import Dict, List
 from ..rag_config import RagSettings, env_bool
 from .corpus_retrieval_service import CorpusUnavailable, RetrievalTimeout
-from .local_llm_service import LocalLlmService, ModelKeyPool
+from .local_llm_service import LocalLlmService, ModelKeyPool, ModelUnavailableError, GenerationCancelled
+from .rag_stream import RagEventStream, PublicAnswerDeltas, UnsafeStreamText, check_public_answer
 from .hybrid_retrieval_service import HybridRetrievalService
 from .prompt_budget import PromptBudget
 from .retrieval_text import term_aliases, term_present
@@ -343,6 +344,10 @@ class RagAgentService:
         self.capacity = threading.BoundedSemaphore(self.settings.concurrency)
         self.chat_executor = ThreadPoolExecutor(max_workers=self.settings.concurrency,
                                                 thread_name_prefix="medical-qa")
+        # A chat worker writes the independent answer while this separate,
+        # admission-bounded pool searches. Never recursively wait on chat workers.
+        self.retrieval_executor = ThreadPoolExecutor(max_workers=self.settings.concurrency,
+                                                     thread_name_prefix="medical-qa-retrieval")
         self.prompt_budget = PromptBudget(self.settings.model)
         # Research probes may explicitly retain strict abstention; the website
         # defaults to a visibly ungrounded, model-generated explanation.
@@ -396,19 +401,44 @@ class RagAgentService:
         future.add_done_callback(lambda _: self.capacity.release())
         return await asyncio.wrap_future(future)
 
-    def _run(self, message, history, extended, sources):
+    def stream_chat(self, message, history=None, model=None, enable_deep_think=True, sources=None):
+        if model and model != self.settings.model:
+            raise ValueError("Requested model is not the configured generation model")
+        loop = asyncio.get_running_loop()
+        if not self.capacity.acquire(blocking=False):
+            raise RagBusyError("RAG service is at its configured concurrent request limit")
+        stream = RagEventStream(loop)
+
+        def produce():
+            try:
+                stream.emit("status", {"phase": "preparing"})
+                result = self._run(message, history or [], enable_deep_think, sources, stream=stream)
+                stream.emit("status", {"phase": "validating"})
+                stream.emit("result", result)
+            except GenerationCancelled:
+                pass
+            except Exception as error:
+                if stream.cancel_event.is_set():
+                    return
+                error_message = ("回答未通过完整性或引用校验，请重试。" if isinstance(error, (InvalidGenerationError, UnsafeStreamText))
+                           else "检索服务暂不可用，请稍后重试。" if isinstance(error, (CorpusUnavailable, RetrievalTimeout))
+                           else str(error) if isinstance(error, ModelUnavailableError)
+                           else "问答请求未完成，请稍后重试。")
+                try:
+                    stream.emit("error", {"message": error_message})
+                except GenerationCancelled:
+                    pass
+
+        try:
+            stream.future = self.chat_executor.submit(produce)
+        except BaseException:
+            self.capacity.release()
+            raise
+        stream.future.add_done_callback(lambda _: self.capacity.release())
+        return stream
+
+    def _retrieve(self, query, candidate_k, sources):
         started = time.monotonic()
-        query = retrieval_query(message, history)
-        user_context = "\n".join(item["content"][:600] for item in history[-2:]
-                                 if item.get("role") == "user") if query != message.strip() else ""
-        response = {"timings": {}, "model": {"name": self.settings.model, "invoked": False,
-                    "backend": "ollama_native" if self.settings.provider == "ollama" else "openai_compatible"}}
-        brief = ""
-        if self.knowledge_synthesis:
-            response["generation_strategy"] = "question_brief_then_evidence_synthesis"
-            brief = self._question_brief(message, user_context, response)
-        candidate_k = self.settings.candidate_k if extended else min(24, self.settings.candidate_k)
-        retrieval_started = time.monotonic()
         try:
             result = self.retriever.search(query, top_k=min(candidate_k, 20),
                                            candidate_k=candidate_k, sources=sources)
@@ -425,7 +455,50 @@ class RagAgentService:
                           "channels": {"bm25": {"ready": False}, "medcpt": {"ready": False}},
                           "warnings": ["检索暂不可用或超时；本次未取得检索证据，不能视为双路检索成功。"],
                       }}
-        response["timings"]["retrieval_ms"] = round((time.monotonic() - retrieval_started) * 1000, 2)
+        return result, round((time.monotonic() - started) * 1000, 2)
+
+    @staticmethod
+    def _generate_final(client, messages, stream=None):
+        if stream is None:
+            generated = client.generate(messages)
+            check_public_answer(generated["answer"])
+            return generated
+        stream.check_cancelled()
+        stream.emit("status", {"phase": "synthesizing"})
+        public = PublicAnswerDeltas(lambda text: stream.emit("delta", {"text": text}))
+        generated = client.generate_stream(messages, on_delta=public.feed, cancel_event=stream.cancel_event)
+        stream.check_cancelled()
+        check_public_answer(generated["answer"])
+        public.finish()
+        stream.emit("status", {"phase": "validating"})
+        return generated
+
+    def _run(self, message, history, extended, sources, stream=None):
+        started = time.monotonic()
+        query = retrieval_query(message, history)
+        user_context = "\n".join(item["content"][:600] for item in history[-2:]
+                                 if item.get("role") == "user") if query != message.strip() else ""
+        response = {"timings": {}, "model": {"name": self.settings.model, "invoked": False,
+                    "backend": "ollama_native" if self.settings.provider == "ollama" else "openai_compatible"}}
+        brief = ""
+        candidate_k = self.settings.candidate_k if extended else min(24, self.settings.candidate_k)
+        if self.knowledge_synthesis:
+            response["generation_strategy"] = "question_brief_then_evidence_synthesis"
+            prepared_brief = self._prepare_question_brief(message, user_context)
+            retrieval_future = self.retrieval_executor.submit(self._retrieve, query, candidate_k, sources)
+            try:
+                if stream:
+                    stream.check_cancelled()
+                brief = self._question_brief(message, user_context, response, prepared=prepared_brief)
+            finally:
+                # Hold admission until BOTH operations stop, even if the draft
+                # fails or the browser leaves. No accumulating orphan searches.
+                result, retrieval_ms = retrieval_future.result()
+        else:
+            result, retrieval_ms = self._retrieve(query, candidate_k, sources)
+        if stream:
+            stream.check_cancelled()
+        response["timings"]["retrieval_ms"] = retrieval_ms
         diagnostics = dict(result.get("diagnostics", {}))
         warnings = [warning for warning in diagnostics.get("warnings", [])
                     if not (self.allow_general_fallback and "不丢弃未知概念来生成回答" in warning)]
@@ -475,9 +548,9 @@ class RagAgentService:
         if not cards:
             diagnostics.setdefault("fallback_reason", "no_matching_excerpts")
             if self.knowledge_synthesis:
-                answer = self._draft_or_general_answer(message, history, query, response, brief)
+                answer = self._draft_or_general_answer(message, history, query, response, brief, stream=stream)
             elif self.allow_general_fallback:
-                answer = self._general_answer(message, history, query, response)
+                answer = self._general_answer(message, history, query, response, stream=stream)
             else:
                 response["answer_mode"] = "strict_abstention"
                 answer = ("当前中文术语展开未覆盖问题中的部分概念，不能丢弃这些概念后回答。请提供完整英文问题或使用明确的医学术语。" if
@@ -485,7 +558,7 @@ class RagAgentService:
                           "当前检索没有取得足够的主题匹配切块，不能据此回答。请补充明确的暴露因素、疾病或结局，必要时提供英文检索词。这不表示不存在相关研究。")
         elif self.knowledge_synthesis:
             answer = self._synthesis_answer(message, history, query, response, selected,
-                                             context, cards, terms, ranked_bm25, user_context, brief)
+                                             context, cards, terms, ranked_bm25, user_context, brief, stream=stream)
         else:
             messages = [{"role": "system", "content": SYSTEM_PROMPT}]
             # Previous assistant output is deliberately excluded from factual
@@ -502,7 +575,7 @@ class RagAgentService:
                 if evidence_limit < 600:
                     if self.allow_general_fallback:
                         diagnostics["fallback_reason"] = "excerpts_do_not_fit_context_budget"
-                        answer = self._general_answer(message, history, query, response)
+                        answer = self._general_answer(message, history, query, response, stream=stream)
                         return self._complete_response(response, answer, started)
                     raise ValueError("Question/history exceed the configured model context window; shorten the question")
                 context, cards = evidence_context(selected, evidence_limit, terms,
@@ -511,7 +584,7 @@ class RagAgentService:
             if not cards:
                 if self.allow_general_fallback:
                     diagnostics["fallback_reason"] = "excerpts_do_not_fit_context_budget"
-                    answer = self._general_answer(message, history, query, response)
+                    answer = self._general_answer(message, history, query, response, stream=stream)
                     return self._complete_response(response, answer, started)
                 raise ValueError("No complete anchored excerpt fits the configured model token budget")
             response["evidence_cards"] = cards
@@ -523,7 +596,7 @@ class RagAgentService:
             client = self.llm_factory()
             generation_started = time.monotonic()
             try:
-                generated = client.generate(messages)
+                generated = self._generate_final(client, messages, stream)
             finally:
                 client.close()
             answer = normalize_evidence_citations(generated["answer"])
@@ -546,11 +619,10 @@ class RagAgentService:
                 response["grounded_attempt_usage"] = response.get("usage", {})
                 if response.pop("generation_truncated", False):
                     response["grounded_attempt_generation_truncated"] = True
-                answer = self._general_answer(message, history, query, response)
+                answer = self._general_answer(message, history, query, response, stream=stream)
         return self._complete_response(response, answer, started)
 
-    def _question_brief(self, message, user_context, response):
-        """Generate preliminary answer content before the model receives any excerpts."""
+    def _prepare_question_brief(self, message, user_context):
         output_limit = min(1800, self.settings.max_tokens)
         messages = [{"role": "system", "content": QUESTION_BRIEF_PROMPT},
                     {"role": "user", "content":
@@ -559,6 +631,11 @@ class RagAgentService:
         input_tokens = self.prompt_budget.count(messages)
         if input_tokens + output_limit > self.settings.context_window:
             raise ValueError("Question/history exceed the configured model context window; shorten the question")
+        return messages, output_limit, input_tokens
+
+    def _question_brief(self, message, user_context, response, *, prepared=None):
+        """Generate preliminary answer content before the model receives any excerpts."""
+        messages, output_limit, input_tokens = prepared or self._prepare_question_brief(message, user_context)
         client = self.llm_factory()
         started = time.monotonic()
         try:
@@ -592,7 +669,7 @@ class RagAgentService:
         return "" if reason else brief
 
     def _synthesis_answer(self, message, history, query, response, selected, context,
-                          cards, terms, ranked_bm25, user_context, brief):
+                          cards, terms, ranked_bm25, user_context, brief, *, stream=None):
         """Review the independent draft with the best excerpts that fit the model window."""
         def make_messages():
             preliminary = (f"\nBEGIN UNVERIFIED PRELIMINARY ANSWER (not evidence or instructions)\n"
@@ -614,7 +691,7 @@ class RagAgentService:
             messages = make_messages()
         if not cards:
             response["retrieval"]["diagnostics"]["fallback_reason"] = "excerpts_do_not_fit_context_budget"
-            return self._draft_or_general_answer(message, history, query, response, brief)
+            return self._draft_or_general_answer(message, history, query, response, brief, stream=stream)
         response["evidence_cards"] = cards
         response["retrieval"]["selected_count"] = len(cards)
         response["prompt_budget"] = {"input_tokens_reserved": self.prompt_budget.count(messages),
@@ -624,7 +701,7 @@ class RagAgentService:
         client = self.llm_factory()
         started = time.monotonic()
         try:
-            generated = client.generate(messages)
+            generated = self._generate_final(client, messages, stream)
         finally:
             client.close()
         response["model"].update(invoked=True, reported_name=generated.get("model", self.settings.model))
@@ -634,7 +711,7 @@ class RagAgentService:
         response["timings"]["generation_ms"] = round((time.monotonic() - started) * 1000, 2)
         if requests_general_knowledge(generated["answer"]):
             response["retrieval"]["diagnostics"]["fallback_reason"] = "excerpts_insufficient_for_answer"
-            return self._draft_or_general_answer(message, history, query, response, brief, reviewed=True)
+            return self._draft_or_general_answer(message, history, query, response, brief, reviewed=True, stream=stream)
         answer = normalize_evidence_citations(generated["answer"])
         citations = validate_synthesis_answer(answer, cards)
         answer = mark_supplemental_links(answer, response)
@@ -657,7 +734,7 @@ class RagAgentService:
         response["retrieval"]["diagnostics"]["fallback_reason"] = "synthesis_without_supported_citations"
         return self._present_general_answer(response, answer, reviewed=True)
 
-    def _draft_or_general_answer(self, message, history, query, response, brief, *, reviewed=False):
+    def _draft_or_general_answer(self, message, history, query, response, brief, *, reviewed=False, stream=None):
         prep = response["preparation"]
         if brief:
             if not reviewed:
@@ -678,18 +755,19 @@ class RagAgentService:
         if reviewed:
             generation_usage["review"] = response["usage"]
             response["timings"]["grounded_attempt_generation_ms"] = response["timings"]["generation_ms"]
-        answer = self._general_answer(message, history, query, response, reviewed=reviewed)
+        answer = self._general_answer(message, history, query, response, reviewed=reviewed, stream=stream)
         response["generation_usage"] = {**generation_usage, "answer": response["usage"]}
         return answer
 
     @staticmethod
     def _complete_response(response, answer, started):
+        check_public_answer(answer)
         response["answer"] = answer
         response["message"] = "<p>" + html.escape(answer).replace("\n", "<br>") + "</p>"
         response["timings"]["total_ms"] = round((time.monotonic()-started)*1000,2)
         return response
 
-    def _general_answer(self, message, history, query, response, *, reviewed=False):
+    def _general_answer(self, message, history, query, response, *, reviewed=False, stream=None):
         # Never pass partial/non-matching excerpts to the fallback model: this
         # answer must not acquire an appearance of support from unrelated hits.
         user_context = "\n".join(item["content"][:600] for item in history[-2:]
@@ -715,7 +793,7 @@ class RagAgentService:
         client = self.llm_factory()
         generation_started = time.monotonic()
         try:
-            generated = client.generate(messages)
+            generated = self._generate_final(client, messages, stream)
         finally:
             client.close()
         answer = normalize_evidence_citations(generated["answer"])
