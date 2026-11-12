@@ -25,6 +25,8 @@
             <div><dt>暴露因素</dt><dd>{{ metalCount }}</dd></div>
           </dl>
         </header>
+        <PlanPreparationLoading v-if="preparing" :mode="analysisMode || 'individual'" :stage="preparationStage" />
+        <div v-else data-plan-content class="plan-content">
         <PlanAnalysisContext v-if="planReady" @browse="openLibrary" />
         <section v-else class="workflow-entry" aria-labelledby="workflow-entry-title">
           <div class="entry-copy">
@@ -132,6 +134,7 @@
           </div>
         </div>
         </section>
+        </div>
       </div>
     </main>
   </div>
@@ -143,6 +146,7 @@ import { ArrowLeft, CircleCheck, Collection, Document, FirstAidKit, Grid, List, 
 import { getInterventionPlan, interventionPlans, plansByLevel } from '~/utils/interventionPlans'
 import { causalPlanOrigin } from '~/utils/causalNavigation'
 import { PRODUCT_SHORT_NAME } from '~/utils/product'
+import { usePlanPreparation } from '~/composables/usePlanPreparation'
 import interventionArt from '~/assets/illustrations/workflow/intervention-plan.svg?no-inline'
 
 useHead({ title: `方案推荐 · ${PRODUCT_SHORT_NAME}` })
@@ -152,7 +156,8 @@ const causalOrigin = computed(() => causalPlanOrigin(route.query))
 const coverage = computed(() => route.query.view === 'coverage' || Boolean(causalOrigin.value && !getInterventionPlan(route.query.person)))
 const totalSteps = interventionPlans.reduce((sum, plan) => sum + plan.workflow.length, 0)
 const metalCount = new Set(interventionPlans.flatMap(plan => plan.factors.split(',').map(f => f.trim()))).size
-const { planReady, analysisMode, inputReady, inputMode, hasInput, startPlanExperience, cancelPlanExperience } = usePredictionState()
+const { planReady, analysisCompletion, analysisMode, inputReady, inputMode, hasInput, startPlanExperience, cancelPlanExperience } = usePredictionState()
+const { preparing, stage: preparationStage } = usePlanPreparation({ planReady, analysisCompletion, isPlanRoute: computed(() => route.path.replace(/\/+$/, '') === '/plan') })
 const originQuery = computed(() => causalOrigin.value?.origin || (planReady.value ? { from: 'risk', mode: analysisMode.value } : {}))
 const showLibrary = computed(() => planReady.value || coverage.value || Boolean(getInterventionPlan(route.query.person)))
 const featuredPlans = ['SZ-105', 'SZ-089', 'SZ-402'].map(getInterventionPlan).filter(Boolean)
@@ -220,6 +225,7 @@ function goToSection(id) {
 .page-title-top { font-size: 15px; font-weight: 700; }
 .header-caption { color: #8a9caf; font-size: 12px; }
 .page-container { flex: 1 0 auto; width: 100%; max-width: 1400px; margin: 0 auto; padding: 30px 36px 48px; min-width: 0; box-sizing: border-box; }
+.plan-content { display: contents; }
 .plan-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
 .plan-intro { display: flex; align-items: center; gap: clamp(12px, 1.4vw, 22px); }
 .plan-art { display: block; flex: none; width: clamp(74px, 7.5vw, 108px); height: auto; }
