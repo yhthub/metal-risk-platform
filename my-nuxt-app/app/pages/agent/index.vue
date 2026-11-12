@@ -38,7 +38,7 @@
             <h2>今天想了解什么？</h2>
             <p>从一个具体问题开始，获得清晰解答，并查看回答引用的资料。</p>
             <div class="quick-prompts">
-              <button v-for="prompt in quickPrompts" :key="prompt.id" type="button" :class="prompt.id" :disabled="isGenerating" @click="usePrompt(prompt.question)">
+              <button v-for="prompt in quickPrompts" :key="prompt.id" type="button" :class="prompt.id" :disabled="isGenerating" @click="sendQuickPrompt(prompt.question)">
                 <img class="prompt-art" :src="prompt.art" :data-prompt-art="prompt.id" alt="" width="76" height="60">
                 <span class="prompt-label">{{ prompt.label }}</span>
                 <span class="prompt-question">{{ prompt.question }}</span>
@@ -56,7 +56,8 @@
                   <div class="message-label">医学知识助手</div>
                 </div>
                 <div v-else-if="msg.role === 'user'" class="message-label">你</div>
-                <RagPending v-if="msg.loading && !msg.partialContent" />
+                <p v-if="msg.loading && msg.preparedRequested && !msg.partialContent" class="prepared-answer-notice" role="status">正在打开回答</p>
+                <RagPending v-else-if="msg.loading && !msg.partialContent" />
                 <template v-else-if="msg.loading">
                   <p class="stream-status" data-stream-status role="status"><span class="stream-status-dot" aria-hidden="true" />{{ msg.streamPhase === 'validating' ? '正在整理回答与引用' : '正在生成回答' }}<span>内容尚未完成，参考资料将在完成后显示</span></p>
                   <div class="streaming-answer" data-streaming-answer aria-live="off"><RagAnswer :content="msg.partialContent || ''" :citation-ids="[]" /></div>
@@ -96,13 +97,14 @@
 
       <el-drawer v-model="evidenceDrawerVisible" title="参考资料" size="min(600px, 100vw)" destroy-on-close @opened="scrollToReference">
         <div class="reference-drawer">
-          <p class="drawer-note">以下为本次回答实际引用的资料。节选不代表完整文献，可通过来源链接进一步阅读。</p>
+          <p class="drawer-note">{{ activeDrawerMsg?.answerMode === 'prepared_answer' ? '以下为回答引用的资料。要点为整理说明，可通过来源链接阅读全文。' : '以下为本次回答实际引用的资料。节选不代表完整文献，可通过来源链接进一步阅读。' }}</p>
           <el-empty v-if="!drawerCards.length" description="本次回答没有可展示的引用资料" />
           <article v-for="card in drawerCards" :id="referenceElementId(card)" :key="card.chunk_id" :class="['reference-card', { selected: selectedCitation === card.citation_id }]">
             <div class="reference-heading"><span class="citation-badge">{{ card.citation_id }}</span><span>{{ referenceSource(card) }}</span></div>
             <h3>{{ card.title || '资料标题未提供' }}</h3>
             <p v-if="referenceIdentifier(card)" class="reference-identifier">{{ referenceIdentifier(card) }}</p>
-            <div class="reference-excerpt">{{ card.context_excerpt || card.text || '本次回答未提供资料节选。' }}</div>
+            <template v-if="card.content_type === 'editorial_summary'"><p class="reference-identifier">资料要点</p><div class="reference-excerpt">{{ card.summary }}</div></template>
+            <div v-else class="reference-excerpt">{{ card.context_excerpt || card.text || '本次回答未提供资料节选。' }}</div>
             <a v-if="sourceUrl(card)" :href="sourceUrl(card)" target="_blank" rel="noopener noreferrer" class="source-link">查看来源 <span aria-hidden="true">↗</span></a>
           </article>
         </div>
@@ -126,7 +128,7 @@ import { PRODUCT_SHORT_NAME } from '~/utils/product'
 
 useHead({ title: `医学知识问答 · ${PRODUCT_SHORT_NAME}` })
 
-type VisitorMessage = RagMessage & { generationTruncated?: boolean; partialContent?: string; streamPhase?: AgentStreamPhase }
+type VisitorMessage = RagMessage & { generationTruncated?: boolean; partialContent?: string; streamPhase?: AgentStreamPhase; preparedRequested?: boolean }
 const { agentChatStream, getAgentStatus, getModels, setApiKey } = useApi()
 const publicDemo = String(useRuntimeConfig().public.publicDemo) === 'true'
 const accessKey = ref('')
@@ -156,7 +158,17 @@ const quickPrompts = [
 const modelReady = computed(() => runtimeStatus.value?.model?.ready === true && localModels.value.some(model => model.name === currentModel.value && model.ready))
 const retrievalState = computed(() => retrievalPresentation(runtimeStatus.value?.retrieval))
 const serviceAvailable = computed(() => chatAvailability(runtimeStatus.value, modelReady.value, retrievalState.value.ready))
-const canSend = computed(() => serviceAvailable.value && !checkingStatus.value && !isGenerating.value)
+const successfulHistory = () => {
+  const history: { role: 'user' | 'assistant'; content: string }[] = []
+  for (let index = 0; index < chatHistory.value.length - 1; index++) {
+    const user = chatHistory.value[index]
+    const assistant = chatHistory.value[index + 1]
+    if (user?.role === 'user' && assistant?.role === 'assistant' && !assistant.error && !assistant.loading && assistant.content) history.push({ role: 'user', content: user.content }, { role: 'assistant', content: assistant.content })
+  }
+  return history.slice(-12)
+}
+const preparedEligible = computed(() => quickPrompts.some(prompt => prompt.question === userInput.value.trim()) && successfulHistory().length === 0 && ['', 'gpt-6.1-sol'].includes(currentModel.value))
+const canSend = computed(() => !isGenerating.value && (preparedEligible.value || (serviceAvailable.value && !checkingStatus.value)))
 const corpusName = computed(() => runtimeStatus.value?.corpus?.name || '')
 const messageRetrieval = (msg: VisitorMessage) => retrievalPresentation(msg.retrieval, { bm25: msg.sparseHits.length, medcpt: msg.denseHits.length })
 const generalAnswerNotice = '本次回答未获检索资料支持，仅供一般知识参考'
@@ -234,6 +246,7 @@ const scrollPartialAnswer = () => {
   })
 }
 const usePrompt = (prompt: string) => { userInput.value = prompt; inputRef.value?.focus() }
+const sendQuickPrompt = (prompt: string) => { if (!isGenerating.value) { userInput.value = prompt; return sendMessage() } }
 const handleInputKeydown = (event: KeyboardEvent) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); sendMessage() } }
 const newConversation = () => {
   if (isGenerating.value) return
@@ -306,17 +319,14 @@ const sendMessage = async () => {
   if (question.length > 2000) { ElMessage.warning('问题超过 2000 字符，请缩短后提交。'); return }
   if (!canSend.value) { ElMessage.warning('问答服务暂时不可用，请重新连接后再试。'); return }
   // Send only successful prior turns; interface notices and failed requests are not model context.
-  const history: { role: 'user' | 'assistant'; content: string }[] = []
-  for (let index = 0; index < chatHistory.value.length - 1; index++) {
-    const user = chatHistory.value[index]
-    const assistant = chatHistory.value[index + 1]
-    if (user?.role === 'user' && assistant?.role === 'assistant' && !assistant.error && !assistant.loading && assistant.content) history.push({ role: 'user', content: user.content }, { role: 'assistant', content: assistant.content })
-  }
+  const history = successfulHistory()
+  const preparedRequested = preparedEligible.value
   chatHistory.value.push(makeMessage('user', question))
   const responseMessage = makeMessage('assistant', '')
   responseMessage.loading = true
   responseMessage.partialContent = ''
   responseMessage.streamPhase = 'preparing'
+  responseMessage.preparedRequested = preparedRequested
   chatHistory.value.push(responseMessage)
   const generation = { controller: new AbortController(), messageId: responseMessage.id }
   activeGeneration = generation
@@ -325,7 +335,7 @@ const sendMessage = async () => {
   try {
     const result = await agentChatStream(question, {
       model: currentModel.value, history: history.slice(-12), enableDeepThink: enableDeepThink.value, signal: generation.controller.signal,
-      onStatus: phase => { const msg = currentMessage(); if (msg) msg.streamPhase = phase },
+      onStatus: phase => { const msg = currentMessage(); if (msg) { msg.streamPhase = phase; msg.preparedRequested = false } },
       onDelta: text => {
         const msg = currentMessage()
         if (!msg) return
@@ -379,6 +389,7 @@ onBeforeUnmount(interruptGeneration)
 .header-actions { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }
 .service-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 0; border: 0; background: none; font-size: 12px; color: #8994a3; cursor: pointer; white-space: nowrap; }
 .service-status:disabled { cursor: default; }
+.prepared-answer-notice { margin: 0 0 14px; color: #587886; font-size: 12px; line-height: 1.6; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #a7b2bf; }
 .service-status.available { color: #528075; }
 .available .status-dot { background: #60a58e; }

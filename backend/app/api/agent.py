@@ -1,5 +1,6 @@
 """Public RAG endpoints. Raw model/proxy and fake KB-upload APIs are disabled."""
 import asyncio
+import json
 from typing import Literal, List, Optional
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -8,6 +9,7 @@ from ..services.corpus_retrieval_service import CorpusUnavailable, RetrievalTime
 from ..services.local_llm_service import ModelUnavailableError
 from ..services.rag_agent_service import get_rag_service, RagBusyError, InvalidGenerationError
 from ..services.rag_stream import UnsafeStreamText
+from ..services.prepared_qa_service import prepared_answer
 
 router = APIRouter(prefix="/api/agent", tags=["真实本地RAG"])
 EvidenceSource = Literal["pubmed", "textbooks", "statpearls", "normative", "scientific", "guidelines"]
@@ -50,6 +52,9 @@ async def models():
 
 @router.post("/chat")
 async def chat(request: ChatRequest):
+    prepared = prepared_answer(request.message, request.history, request.model, request.sources)
+    if prepared is not None:
+        return prepared
     try:
         return await get_rag_service().chat(
             request.message, [item.model_dump() for item in request.history],
@@ -86,6 +91,13 @@ async def evidence_search(request: EvidenceSearchRequest):
 
 @router.post("/chat/stream")
 async def chat_stream(request: ChatRequest):
+    prepared = prepared_answer(request.message, request.history, request.model, request.sources)
+    if prepared is not None:
+        async def prepared_events():
+            yield "event: result\ndata: " + json.dumps(prepared, ensure_ascii=False, separators=(",", ":")) + "\n\n"
+        return StreamingResponse(prepared_events(), media_type="text/event-stream", headers={
+            "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
+        })
     try:
         stream = get_rag_service().stream_chat(
             request.message, [item.model_dump() for item in request.history],

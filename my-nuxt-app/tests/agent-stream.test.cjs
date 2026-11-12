@@ -169,7 +169,7 @@ const agentSource = fs.readFileSync(agentFile, 'utf8')
 const agentScript = compiler.parse(agentSource).descriptor.scriptSetup.content
 function loadPage() {
   const requests = [], hooks = {}
-  const component = evaluate(agentScript + '\nexport { refreshStatus, sendMessage, chatHistory, userInput, isGenerating, referenceCards, citationIds, retryQuestion };', {
+  const component = evaluate(agentScript + '\nexport { refreshStatus, sendMessage, sendQuickPrompt, chatHistory, userInput, isGenerating, canSend, referenceCards, citationIds, retryQuestion };', {
     useHead() {}, useRuntimeConfig: () => ({ public: { publicDemo: true } }),
     useApi: () => ({
       getAgentStatus: async () => ({ success: true, data: { can_chat: true, model: { ready: true }, corpus: { ready: true } } }),
@@ -189,6 +189,49 @@ function loadPage() {
   return { component, requests, hooks }
 }
 const finalResponse = { success: true, data: { answer: '正式回答 [E1]', status: 'answered', evidence_cards: [{ chunk_id: 'one', citation_id: 'E1', is_cited: true, text: '证据' }], timings: { total_ms: 20 } } }
+
+test('fixed quick cards send directly while disconnected, without simulated thinking or a prepared badge', async () => {
+  for (const question of ['铅暴露与高血压', '镉暴露与肾损伤', '砷与镉复合暴露']) {
+    const { component, requests } = loadPage()
+    const pending = component.sendQuickPrompt(question)
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].question, question)
+    assert.equal(requests[0].options.history.length, 0)
+    assert.equal(component.chatHistory.value.at(-1).preparedRequested, true)
+    requests[0].resolve({ success: true, data: { ...finalResponse.data, answer_mode: 'prepared_answer', model: { called: false }, retrieval: { performed: false }, prepared_answer: { updated_at: '2026-11-12' }, evidence_cards: [{ chunk_id: 'fixed', citation_id: 'E1', is_cited: true, content_type: 'editorial_summary', summary: '资料整理要点' }] } })
+    await pending
+    const answer = component.chatHistory.value.at(-1)
+    assert.equal(answer.answerMode, 'prepared_answer')
+    assert.equal(component.referenceCards(answer)[0].summary, '资料整理要点')
+    assert.equal(answer.loading, false)
+  }
+  assert.match(agentSource, /@click="sendQuickPrompt\(prompt.question\)"/)
+  assert.match(agentSource, /资料要点/)
+  assert.equal(/精选问答 · 预先整理|preparedDate|data-prepared-answer-label/.test(agentSource), false)
+})
+
+test('only an exact first-turn fixed question bypasses readiness; follow-ups carry the original answer', async () => {
+  const { component, requests } = loadPage()
+  for (const question of ['普通问题', '铅暴露与高血压？', '铅暴露 与高血压']) {
+    component.userInput.value = question
+    assert.equal(component.canSend.value, false)
+    await component.sendMessage()
+  }
+  assert.equal(requests.length, 0)
+  component.userInput.value = ' 铅暴露与高血压\n'
+  assert.equal(component.canSend.value, true)
+  const first = component.sendMessage()
+  requests[0].resolve({ success: true, data: { ...finalResponse.data, answer_mode: 'prepared_answer' } }); await first
+  component.userInput.value = '铅暴露与高血压'
+  assert.equal(component.canSend.value, false, 'A successful earlier turn prevents the disconnected shortcut')
+  await component.sendMessage(); assert.equal(requests.length, 1)
+  await component.refreshStatus()
+  const followup = component.sendMessage()
+  assert.equal(requests[1].options.history.length, 2)
+  assert.equal(requests[1].options.history[1].content, '正式回答 [E1]')
+  assert.equal(component.chatHistory.value.at(-1).preparedRequested, false)
+  requests[1].resolve(finalResponse); await followup
+})
 
 test('partial text remains nonfinal and unreferenced; final result replaces it and alone enters history', async () => {
   const { component, requests } = loadPage()

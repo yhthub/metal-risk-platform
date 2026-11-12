@@ -259,6 +259,9 @@ def test_stream_api_has_sse_headers_and_one_complete_result(monkeypatch, make_se
             assert "no-cache" in response.headers["cache-control"]
             events = [decode(frame) for frame in response.text.strip().split("\n\n")]
             assert events[-1][0] == "result" and events[-1][1]["answer"] == FINAL
+            # The result reaches the async consumer before the producer's done
+            # callback necessarily releases admission. Wait behind that worker.
+            await asyncio.wrap_future(service.chat_executor.submit(lambda: None))
             assert service.capacity.acquire(blocking=False)
             try:
                 busy = await client.post("/api/agent/chat/stream", json={"message": "cadmium kidney"})
