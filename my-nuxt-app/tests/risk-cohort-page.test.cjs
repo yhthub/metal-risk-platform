@@ -40,7 +40,7 @@ function fixture(n = 45, skipped = 2) {
 function setup(overrides = {}) {
   const calls = []
   const state = { active: true, epoch: 0, suppressSelection: false, mode: vue.ref('batch'), selectedTarget: vue.ref('sbp'), isReasoning: vue.ref(false), inputErrors: vue.ref([]), predictionError: vue.ref(''), inputDialog: vue.ref(false), batchIntake: vue.ref({ file_id: 'FILE-aabbccdd' }), draft: vue.ref(risk.createPredictionDraft()), serviceStatus: vue.ref({ ready: true }), showIndividualDetail: vue.ref(true), isThinkingExpanded: vue.ref(false), requestLogs: vue.ref([]), batchResult: vue.ref(null), cohortResult: vue.ref(null), selectedRow: vue.ref(9) }
-  const context = vm.createContext({ ...state, measurementErrors: () => [], clonePrediction: plain, cohortResponseError: cohort.cohortResponseError, nextTick: async () => {}, clearCharts: () => {}, invalidate: () => { state.batchResult.value = null; state.cohortResult.value = null; state.selectedRow.value = null }, api: { predictCohort: async body => { calls.push(plain(body)); return { success: true, data: fixture() } } }, ...overrides })
+  const context = vm.createContext({ ...state, intakeNeedsTransfer: vue.ref(false), captureAnalysis: () => null, markAnalysisComplete: () => null, measurementErrors: () => [], clonePrediction: plain, cohortResponseError: cohort.cohortResponseError, nextTick: async () => {}, clearCharts: () => {}, invalidate: () => { state.batchResult.value = null; state.cohortResult.value = null; state.selectedRow.value = null }, api: { predictCohort: async body => { calls.push(plain(body)); return { success: true, data: fixture() } } }, ...overrides })
   vm.runInContext(script + '\nglobalThis.run = runBatch;', context)
   return { context, state, calls, run: () => context.run() }
 }
@@ -164,7 +164,7 @@ test('cohort component keeps the profile above one full-row merged warning and t
   assert.match(component, /\.stat-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
   assert.match(component, /全量完成 · 非分页推理/)
   assert.match(component, /下方仅显示分页，不限制模型计算人群/)
-  assert.match(component, /原图与功能边界（折叠保留/)
+  assert.doesNotMatch(component, /原图与功能边界（折叠保留|class="prototype-grid"/, 'The removed prototype panel must not return below the real cohort results')
   assert.match(component, /onDeactivated\(pause\)/)
   const warningParsed = compiler.parse(warningComponent, { filename: warningPath })
   assert.deepEqual(warningParsed.errors, [])
@@ -220,7 +220,8 @@ test('keep-alive return after report target change closes stale personal graphs 
     cohortWarningDemoPreset: vue.ref(null), cohortWarningThreshold: vue.ref(80), batchIntake: vue.ref(null), applyingGroupDemo: false,
     dashboard: vue.ref({ charts: { target: 'sbp' } }), cohortResult: vue.ref(complete), batchResult: vue.ref(complete),
     lastResult: vue.ref({}), lastRequest: vue.ref({}), lastDashboardRequest: vue.ref({ target: 'sbp' }), isReasoning: vue.ref(false), requestLogs: vue.ref([]),
-    applyIntakeContext: () => {}, refreshStatus: () => {}, window: { addEventListener: () => {} }, resizeCharts: () => {}, clearCharts: () => {},
+    inputMode: vue.ref('batch'), intakeNeedsTransfer: vue.ref(false), markInputChanged: () => { throw Error('Unchanged cohort must not be invalidated') }, consumePlanExperience() {},
+    applyIntakeContext: () => {}, refreshStatus: async () => {}, window: { addEventListener: () => {} }, resizeCharts: () => {}, clearCharts: () => {},
     initDashboardCharts: () => { renders++; assert.equal(context.dashboard.value, null, 'Old SBP graph must be cleared before re-render') },
   })
   vm.runInContext(ts.transpileModule(functions + '\nglobalThis.activate = activateDashboard;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)

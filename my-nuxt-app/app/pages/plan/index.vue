@@ -13,34 +13,62 @@
       </header>
 
       <div class="page-container workflow-page-container">
-        <PipelineSteps :current="4" />
+        <PipelineSteps :current="planReady ? 4 : inputReady ? 3 : 1" :completed="planReady ? 3 : inputReady ? 2 : 0" />
         <header class="plan-heading">
           <div class="plan-intro">
             <img class="plan-art" data-platform-art="intervention-plan" :src="interventionArt" alt="" width="108" height="72">
-            <div><h1>干预方案推荐</h1><p>基于预设职业档案，查看岗位防护、健康随访与交接安排。</p></div>
+            <div><h1>干预方案推荐</h1><p>衔接数据与风险分析，规划岗位防护、健康随访与交接安排。</p></div>
           </div>
           <dl class="scope-counts" aria-label="方案库覆盖范围">
-            <div><dt>预设方案</dt><dd>{{ interventionPlans.length }}</dd></div>
+            <div><dt>典型方案</dt><dd>{{ interventionPlans.length }}</dd></div>
             <div><dt>措施安排</dt><dd>{{ totalSteps }}</dd></div>
             <div><dt>暴露因素</dt><dd>{{ metalCount }}</dd></div>
           </dl>
         </header>
-        <div v-if="handover" class="handover">
-          <span>本次{{ handover === 'batch' ? '群体' : '单人' }}风险分析已完成，可结合分析报告查阅下方预设方案。</span>
-          <NuxtLink :to="{ path: '/risk/report', query: { mode: handover } }">查看本次分析报告 →</NuxtLink>
-        </div>
+        <PlanAnalysisContext v-if="planReady" @browse="openLibrary" />
+        <section v-else class="workflow-entry" aria-labelledby="workflow-entry-title">
+          <div class="entry-copy">
+            <span class="entry-eyebrow">从分析到行动</span>
+            <h2 id="workflow-entry-title">{{ inputReady ? '完成风险分析，继续制定干预安排' : '先了解暴露与健康状况，再进入方案推荐' }}</h2>
+            <p>{{ inputReady ? '本次数据已准备好。完成分析后，这里将接入当前对象与结果摘要，供你结合岗位情况查阅适用措施。' : '从数据接入开始，完成风险分析后进入本次干预工作台。也可以使用准备好的公开数据，体验完整流程。' }}</p>
+            <div class="entry-actions">
+              <button type="button" class="experience-button" :disabled="startingExperience" @click="beginExperience"><el-icon><CircleCheck /></el-icon>{{ startingExperience ? '正在进入体验…' : '一键体验完整流程' }}</button>
+              <NuxtLink :to="inputReady ? { path: '/risk', query: { mode: inputMode } } : { path: '/datainput', query: { mode: inputMode } }">{{ inputReady ? '继续风险分析' : hasInput ? '继续完善数据' : '录入我的数据' }} →</NuxtLink>
+            </div>
+            <p class="entry-source">体验使用风险分析页同一批 20 人 NHANES 公开数据，实时完成导入与模型分析。</p>
+            <p v-if="experienceError" class="entry-error" role="alert">{{ experienceError }}</p>
+          </div>
+          <ol class="entry-path" aria-label="体验流程">
+            <li :class="{ done: inputReady }"><span>{{ inputReady ? '✓' : '01' }}</span><div><strong>接入数据</strong><small>核对字段、样本与单位</small></div></li>
+            <li><span>02</span><div><strong>完成风险分析</strong><small>查看指标估计与分析依据</small></div></li>
+            <li><span>03</span><div><strong>进入方案推荐</strong><small>结合结果安排防护与随访</small></div></li>
+          </ol>
+        </section>
+
+        <section v-if="!showLibrary" class="case-preview" aria-labelledby="case-preview-title">
+          <header><div><h2 id="case-preview-title">典型干预案例</h2><p>先了解不同岗位的干预思路，或从上方开始完整体验。</p></div><button type="button" @click="openLibrary">浏览全部 {{ interventionPlans.length }} 个案例 →</button></header>
+          <div class="case-preview-grid">
+            <button v-for="item in featuredPlans" :key="item.id" type="button" class="case-preview-card" :class="item.level" @click="selectPerson(item.id)">
+              <span class="case-kicker">{{ item.level === 'level1' ? '一级预防' : '二级预防' }} · {{ item.factors }}</span>
+              <strong>{{ item.dept }}</strong><p>{{ item.recommendationSummary }}</p>
+              <span class="case-card-footer">{{ item.id }} · {{ item.workflow.length }} 项措施 <b>查看案例 →</b></span>
+            </button>
+          </div>
+        </section>
         <div v-if="causalOrigin" class="handover">
           <span>当前查阅路径 · {{ causalOrigin.label }}</span>
           <NuxtLink :to="{ path: '/causal', query: causalOrigin.back }">返回路径与依据 →</NuxtLink>
         </div>
-        <nav class="workspace-views" aria-label="选择方案视图">
-          <NuxtLink :to="{ path: '/plan', query: { ...originQuery, person: selectedPerson.id } }" :aria-current="coverage ? 'false' : 'page'"><el-icon><Document /></el-icon>个人干预方案</NuxtLink>
-          <NuxtLink :to="{ path: '/plan', query: { ...originQuery, view: 'coverage' } }" :aria-current="coverage ? 'page' : 'false'"><el-icon><Grid /></el-icon>群体方案总览</NuxtLink>
+        <section v-if="showLibrary" id="plan-case-library" class="case-library" tabindex="-1">
+        <header class="library-heading"><div><h2>典型干预方案库</h2><p>以下为独立的职业案例；结合本次分析与实际岗位情况，由专业人员确认适用措施。</p></div><NuxtLink v-if="!planReady && !causalOrigin" to="/plan">返回体验入口</NuxtLink></header>
+        <nav class="workspace-views" aria-label="选择案例视图">
+          <NuxtLink :to="{ path: '/plan', query: { ...originQuery, person: selectedPerson.id } }" :aria-current="coverage ? 'false' : 'page'"><el-icon><Document /></el-icon>案例方案详情</NuxtLink>
+          <NuxtLink :to="{ path: '/plan', query: { ...originQuery, view: 'coverage' } }" :aria-current="coverage ? 'page' : 'false'"><el-icon><Grid /></el-icon>岗位案例总览</NuxtLink>
         </nav>
         <KeepAlive><InterventionCoverage v-if="coverage" :path-metals="causalOrigin?.metals" @select="selectPerson" /></KeepAlive>
         <div v-if="!coverage" class="plan-workspace">
           <aside class="person-picker" aria-label="选择干预对象">
-            <h2>干预对象</h2>
+            <h2>案例对象</h2>
             <div class="levels" role="group" aria-label="选择预防层级">
               <button type="button" class="level-secondary" :aria-pressed="selectedLevel === 'level2'" @click="selectPerson(lastPerson.level2)">
                 <el-icon><FirstAidKit /></el-icon>二级预防
@@ -68,13 +96,13 @@
               <div class="decision-summary">
                 <div class="identification">
                   <span class="level-label" :class="selectedLevel">{{ selectedLevel === 'level2' ? '二级预防' : '一级预防' }}</span>
-                  <span class="person-code">{{ selectedPerson.id }}</span>
+                  <span class="person-code">案例 {{ selectedPerson.id }}</span>
                   <span>{{ selectedPerson.dept }}</span>
                 </div>
                 <div class="priority">
                   <div><h2>方案重点</h2><p>{{ selectedPerson.recommendationSummary }}</p></div>
                   <NuxtLink class="report-link" :to="{ path: '/plan/specplan', query: { ...originQuery, person: selectedPerson.id } }">
-                    <el-icon><Document /></el-icon>查看方案报告
+                    <el-icon><Document /></el-icon>查看案例报告
                   </NuxtLink>
                 </div>
                 <div class="source-facts"><span><b>暴露因素</b>{{ selectedPerson.factors }}</span><span><b>接触工龄</b>{{ selectedPerson.years }} 年</span></div>
@@ -103,13 +131,14 @@
             </div>
           </div>
         </div>
+        </section>
       </div>
     </main>
   </div>
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, reactive, ref, watch } from 'vue'
 import { ArrowLeft, CircleCheck, Collection, Document, FirstAidKit, Grid, List, Reading, Sunny } from '@element-plus/icons-vue'
 import { getInterventionPlan, interventionPlans, plansByLevel } from '~/utils/interventionPlans'
 import { causalPlanOrigin } from '~/utils/causalNavigation'
@@ -123,14 +152,31 @@ const causalOrigin = computed(() => causalPlanOrigin(route.query))
 const coverage = computed(() => route.query.view === 'coverage' || Boolean(causalOrigin.value && !getInterventionPlan(route.query.person)))
 const totalSteps = interventionPlans.reduce((sum, plan) => sum + plan.workflow.length, 0)
 const metalCount = new Set(interventionPlans.flatMap(plan => plan.factors.split(',').map(f => f.trim()))).size
-const { lastResult, dashboard, cohortResult } = usePredictionState()
-const handover = computed(() => {
-  if (route.query.from !== 'risk') return null
-  if (route.query.mode === 'batch' && cohortResult.value?.complete) return 'batch'
-  if (route.query.mode === 'individual' && (lastResult.value || dashboard.value?.prediction)) return 'individual'
-  return null
-})
-const originQuery = computed(() => causalOrigin.value?.origin || (handover.value ? { from: 'risk', mode: handover.value } : {}))
+const { planReady, analysisMode, inputReady, inputMode, hasInput, startPlanExperience, cancelPlanExperience } = usePredictionState()
+const originQuery = computed(() => causalOrigin.value?.origin || (planReady.value ? { from: 'risk', mode: analysisMode.value } : {}))
+const showLibrary = computed(() => planReady.value || coverage.value || Boolean(getInterventionPlan(route.query.person)))
+const featuredPlans = ['SZ-105', 'SZ-089', 'SZ-402'].map(getInterventionPlan).filter(Boolean)
+const startingExperience = ref(false)
+const experienceError = ref('')
+onActivated(() => { startingExperience.value = false })
+async function beginExperience() {
+  if (startingExperience.value) return
+  startingExperience.value = true
+  experienceError.value = ''
+  startPlanExperience()
+  try {
+    const failure = await router.push({ path: '/risk', query: { mode: 'batch' } })
+    if (failure) throw new Error('navigation')
+  } catch {
+    cancelPlanExperience()
+    experienceError.value = '暂时无法进入体验，请重试。'
+  } finally { startingExperience.value = false }
+}
+async function openLibrary() {
+  await router.replace({ path: '/plan', query: { ...originQuery.value, view: 'coverage' } })
+  await nextTick()
+  goToSection('plan-case-library')
+}
 const selectedLevel = ref('level2')
 const lastPerson = reactive({ level2: plansByLevel.level2[0].id, level1: plansByLevel.level1[0].id })
 const currentPersons = computed(() => plansByLevel[selectedLevel.value])
@@ -188,6 +234,41 @@ function goToSection(id) {
 .workspace-views a[aria-current="page"] { color: #253f75; border-color: #355892; }
 .handover { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; padding: 10px 14px; line-height: 1.6; background: #e9f4f0; color: #205f51; font-size: 13px; }
 .handover a { font-weight: 650; color: inherit; }
+.workflow-entry { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(230px,1fr); gap: 34px; padding: 28px; margin: 0 0 28px; border: 1px solid #ccdce8; border-radius: 14px; background: linear-gradient(110deg,#fff 35%,#f0f6fb); }
+.entry-eyebrow { color: #367295; font-size: 12px; font-weight: 700; }
+.entry-copy h2 { color: #223c58; font-size: clamp(20px,1.65vw,25px); line-height: 1.45; margin: 9px 0 12px; }
+.entry-copy p { margin: 0; color: #536b80; font-size: 13px; line-height: 1.8; max-width: 650px; }
+.entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 15px; margin: 21px 0 13px; }
+.experience-button { display: inline-flex; align-items: center; gap: 8px; padding: 11px 16px; border: 1px solid #254b7b; border-radius: 7px; background: #294f7e; color: #fff; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; box-shadow: 0 3px 8px #2b4c7014; }
+.experience-button:hover { background: #1f406a; }
+.experience-button:disabled { opacity: .65; cursor: wait; }
+.entry-actions a { color: #365f83; text-decoration: none; font-size: 13px; font-weight: 650; }
+.entry-copy .entry-source { color: #697d8e; font-size: 11px; }
+.entry-copy .entry-error { color: #a63737; margin-top: 8px; }
+.entry-path { display: grid; align-content: center; gap: 0; list-style: none; margin: 0; padding: 0 0 0 28px; border-left: 1px solid #dce6ee; }
+.entry-path li { display: flex; gap: 12px; align-items: center; padding: 13px 0; }
+.entry-path li > span { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #d5e1ed; background: #fff; border-radius: 10px; color: #527592; font-size: 12px; font-weight: 700; }
+.entry-path li.done > span { background: #e5f2ed; color: #27745f; border-color: #b1d5c8; }
+.entry-path strong,.entry-path small { display: block; }
+.entry-path strong { font-size: 13px; color: #324d66; }
+.entry-path small { font-size: 12px; color: #687c90; margin-top: 4px; }
+.case-preview > header,.library-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 15px; }
+.case-preview h2,.library-heading h2 { margin: 0 0 6px; font-size: 19px; color: #2d435a; }
+.case-preview header p,.library-heading p { margin: 0; font-size: 12px; line-height: 1.7; color: #61758a; }
+.case-preview header button,.library-heading a { font: inherit; font-size: 12px; color: #375d83; padding: 6px 0; border: 0; background: none; cursor: pointer; text-decoration: none; }
+.case-preview-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.case-preview-card { display: flex; flex-direction: column; text-align: left; padding: 20px; border: 1px solid #d7e1e9; border-top: 3px solid #bc986e; border-radius: 11px; color: #2c435b; background: #fff; font: inherit; cursor: pointer; transition: border-color .15s,box-shadow .15s; }
+.case-preview-card.level1 { border-top-color: #79a89c; }
+.case-preview-card:hover { border-color: #9cb1c7; box-shadow: 0 5px 18px #2139510c; }
+.case-kicker { font-size: 11px; color: #88633a; margin-bottom: 12px; }
+.level1 .case-kicker { color: #277663; }
+.case-preview-card > strong { font-size: 16px; margin-bottom: 8px; }
+.case-preview-card p { font-size: 12px; line-height: 1.8; color: #5f7384; margin: 0 0 18px; }
+.case-card-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 13px; border-top: 1px solid #e4ebf0; font-size: 11px; color: #748697; }
+.case-card-footer b { color: #365f80; font-weight: 600; }
+.case-library { scroll-margin-top: 78px; }
+.entry-actions a:hover,.library-heading a:hover { text-decoration: underline; }
+.experience-button:focus-visible,.case-preview button:focus-visible { outline: 3px solid #85b8dc; outline-offset: 3px; }
 .plan-workspace { display: grid; grid-template-columns: clamp(168px, 15vw, 218px) minmax(0, 1fr); align-items: start; gap: 18px; }
 .person-picker { position: sticky; top: 78px; border: 1px solid #d8e1e9; background: #fff; border-radius: 12px; padding: 16px 10px 10px; }
 .person-picker h2 { margin: 0 6px 13px; color: #263b55; font-size: 16px; font-weight: 700; }
@@ -234,6 +315,11 @@ function goToSection(id) {
 .plan-section { scroll-margin-top: 78px; min-width: 0; margin-bottom: 18px; }
 @media (max-width: 1100px) { .plan-workspace { grid-template-columns: 164px minmax(0,1fr); gap: 12px; } }
 @media (max-width: 760px) {
+  .workflow-entry { grid-template-columns: 1fr; padding: 20px 16px; gap: 16px; }
+  .entry-path { border-left: 0; border-top: 1px solid #dce6ee; padding: 10px 0 0; }
+  .entry-path li { padding: 8px 0; }
+  .case-preview-grid { grid-template-columns: 1fr; gap: 12px; }
+  .case-preview-card { padding: 18px; }
   .plan-workspace { display: block; }
   .plan-heading { margin-bottom: 12px; }
   .plan-art { width: 68px; }

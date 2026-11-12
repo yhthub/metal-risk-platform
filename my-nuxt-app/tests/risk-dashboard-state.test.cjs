@@ -15,10 +15,20 @@ function compile(relative) {
 const utility = {}
 vm.runInNewContext(compile('app/utils/riskPrediction.ts'), { exports: utility, crypto: require('node:crypto').webcrypto, setTimeout() {} })
 const cache = new Map()
+const moduleCache = new Map([['riskPrediction', utility]])
+function loadUtility(name) {
+  if (name === 'vue') return require('vue')
+  const key = path.basename(name)
+  if (moduleCache.has(key)) return moduleCache.get(key)
+  const exports = {}
+  moduleCache.set(key, exports)
+  vm.runInNewContext(compile('app/utils/' + key + '.ts'), { exports, require: loadUtility })
+  return exports
+}
 const stateModule = {}
 vm.runInNewContext(compile('app/composables/usePredictionState.ts'), {
   exports: stateModule,
-  require(name) { assert.equal(name, '~/utils/riskPrediction'); return utility },
+  require: loadUtility,
   useState(key, init) { if (!cache.has(key)) cache.set(key, { value: init() }); return cache.get(key) },
 })
 const state = stateModule.usePredictionState()

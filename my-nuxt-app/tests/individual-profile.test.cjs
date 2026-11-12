@@ -227,7 +227,7 @@ async function componentChecks() {
     echarts: chartApi
   }, {
     document: { getElementById: id => nodes.get(id) }, window: { scrollTo() {} }, useHead() {}, useRouter: () => ({}),
-    usePredictionState: () => ({ invalidate() {}, setIntake() {}, batchIntake: vue.ref(null) }),
+    usePredictionState: () => ({ invalidate() {}, setIntake() {}, markIntakeChanged() {}, acceptInputSource() {}, batchIntake: vue.ref(null) }),
     useApi: () => ({ getOutcomeConfigs: () => { apiCalls++; throw Error('Unexpected API') }, uploadBatchData: () => { apiCalls++; throw Error('Unexpected API') }, getDatasetAnalysis: () => { apiCalls++; throw Error('Unexpected API') } })
   })
   component.formData.value.mode = 'single'

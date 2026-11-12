@@ -1,8 +1,8 @@
 <template>
-  <section class="coverage" aria-label="群体方案总览">
+  <section class="coverage" aria-label="岗位案例总览">
     <section class="distribution" aria-label="岗位与预防层级分布">
       <header class="section-heading">
-        <div><h2>岗位与预防层级分布</h2><p>选择表中的人数，可查看对应的干预对象。</p></div>
+        <div><h2>典型案例的岗位与预防层级</h2><p>按岗位和层级查看案例；数量为方案库收录数，不是本次分析人数。</p></div>
         <label class="metal-select">暴露因素
           <select v-model="metal">
             <option value="">全部因素</option>
@@ -12,7 +12,7 @@
         </label>
       </header>
       <table class="matrix">
-        <caption class="visually-hidden">按岗位和预防层级统计方案人数，受暴露因素筛选影响</caption>
+        <caption class="visually-hidden">按岗位和预防层级统计案例数量，受暴露因素筛选影响</caption>
         <thead><tr><th scope="col">岗位</th><th v-for="item in levels" :key="item.key" scope="col"><span class="tier" :class="item.key">{{ item.label }}</span></th><th scope="col">合计</th></tr></thead>
         <tbody><tr v-for="row in matrixRows" :key="row.dept">
           <th scope="row">{{ row.dept }}</th>
@@ -25,7 +25,7 @@
 
     <section class="directory" aria-label="筛选后的方案目录">
       <header class="section-heading">
-        <div><h2>方案目录</h2><p class="filter-status" role="status">{{ dept || '全部岗位' }} · {{ level ? levelLabels[level] : '全部层级' }} · {{ metal ? filterLabel(metal) : '全部因素' }}，共 {{ visiblePlans.length }} 人</p></div>
+        <div><h2>案例方案目录</h2><p class="filter-status" role="status">{{ dept || '全部岗位' }} · {{ level ? levelLabels[level] : '全部层级' }} · {{ metal ? filterLabel(metal) : '全部因素' }}，共 {{ visiblePlans.length }} 个案例</p></div>
         <button v-if="hasFilter" type="button" class="reset" @click="resetFilters">清除筛选</button>
       </header>
       <template v-if="visiblePlans.length">
@@ -37,7 +37,7 @@
           <button type="button" class="open-plan" :aria-label="`查看 ${plan.id} 的方案`" @click="emit('select', plan.id)">查看方案 <span aria-hidden="true">→</span></button>
         </li></ul>
       </template>
-      <div v-else class="empty"><strong>当前条件下没有干预对象</strong><p>可选择其他人数单元格，或清除筛选查看全部方案。</p></div>
+      <div v-else class="empty"><strong>当前条件下没有对应案例</strong><p>可选择其他数量单元格，或清除筛选查看全部方案。</p></div>
     </section>
   </section>
 </template>

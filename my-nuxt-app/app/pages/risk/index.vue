@@ -10,6 +10,13 @@
       </header>
       <div class="page-container workflow-page-container">
         <PipelineSteps :current="3" />
+        <section v-if="planExperienceId !== null" class="plan-experience" :class="{ 'has-error': planExperienceStage === 'failed' }" aria-live="polite" aria-atomic="true">
+          <div><strong>{{ planExperienceTitle }}</strong><p>{{ planExperienceStage === 'failed' ? planExperienceError : '使用已核验的公开样本完成真实风险分析，成功后进入方案推荐。' }}</p></div>
+          <div class="plan-experience-actions">
+            <el-button v-if="planExperienceStage === 'failed'" type="primary" :disabled="groupDemoLoading || isReasoning" @click="runPlanExperience">重新体验</el-button>
+            <el-button plain @click="cancelPlanFlow">取消体验</el-button>
+          </div>
+        </section>
         <div class="data-source-banner">
           <div class="ds-left"><span class="ds-label">当前评估对象 / 数据来源：</span><div class="file-chips"><el-tag size="large" effect="plain" round class="custom-tag" :closable="hasSource" @close="handleFileRemove"><el-icon><Document /></el-icon>{{ sourceName }}</el-tag></div></div>
           <div class="ds-right"><el-button link type="primary" @click="goToDatainput">查看特征明细</el-button><el-button type="primary" plain @click="inputDialog = true">核对本次输入</el-button></div>
@@ -23,7 +30,7 @@
           <el-button v-if="mode === 'batch' && showIndividualDetail" plain @click="closeIndividualDetail">关闭个人明细 · 返回群体概览</el-button>
           <el-button v-if="mode === 'individual'" plain :loading="demoLoading" @click="fillDemo">一键合成示例</el-button>
           <template v-else>
-            <el-button type="primary" plain :loading="groupDemoLoading && groupDemoVariant === 'standard'" :disabled="isReasoning || groupDemoLoading" @click="importGroupDemo('standard')">一键公开数据演示</el-button>
+            <el-button type="primary" plain :loading="groupDemoLoading && groupDemoVariant === 'standard'" :disabled="isReasoning || groupDemoLoading" @click="runPublicDemo">一键公开数据演示</el-button>
             <el-button type="danger" plain :loading="groupDemoLoading && groupDemoVariant === 'warning'" :disabled="isReasoning || groupDemoLoading" @click="importGroupDemo('warning')">一键预警案例演示</el-button>
           </template>
           <span class="version-note">{{ serviceStatus?.model_version || '尚未连接模型' }}</span>
@@ -137,7 +144,9 @@ useHead({ title: `风险分析 · ${PRODUCT_SHORT_NAME}` })
 const router = useRouter()
 const route = useRoute()
 const api = useApi()
-const { draft, intake, batchIntake, lastRequest, lastResult, dashboard, batchResult, cohortResult, cohortWarningThreshold, cohortWarningDemoPreset, selectedTarget, selectedRow, lastDashboardRequest, invalidate, setResult } = usePredictionState()
+const { draft, intake, batchIntake, lastRequest, lastResult, dashboard, batchResult, cohortResult, cohortWarningThreshold, cohortWarningDemoPreset, selectedTarget, selectedRow, lastDashboardRequest, invalidate, setResult,
+  analysisCompletion, planReady, inputMode, intakeNeedsTransfer, markInputChanged, acceptInputSource, captureAnalysis, markAnalysisComplete,
+  pendingPlanExperience, takePlanExperience, cancelPlanExperience, isPlanExperienceCurrent } = usePredictionState()
 const showIndividualDetail = ref(false)
 function modeFromQuery(value: unknown): 'individual' | 'batch' {
   return value === 'batch' ? 'batch' : 'individual'
@@ -178,6 +187,11 @@ const predictionError = ref('')
 const demoLoading = ref(false)
 const groupDemoLoading = ref(false)
 const groupDemoVariant = ref<'standard' | 'warning'>('standard')
+const planExperienceId = ref<number | null>(null)
+const planExperienceStage = ref<'checking' | 'importing' | 'analyzing' | 'failed'>('checking')
+const planExperienceError = ref('')
+const planExperienceTitle = computed(() => ({ checking: '正在检查分析服务', importing: '正在载入公开数据', analyzing: '正在运行风险分析', failed: '本次体验尚未完成' })[planExperienceStage.value])
+let planExperienceRunning = false
 const demoNotice = ref('')
 const intakeNotice = ref('')
 const isReasoning = ref(false)
@@ -260,17 +274,20 @@ function clearCurrentExplanation() {
   clearCharts()
 }
 watch(draft, () => {
-  epoch++; invalidate(); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []; inputErrors.value = []; predictionError.value = ''; demoNotice.value = ''
+  if (!applyingGroupDemo && planExperienceId.value !== null) cancelPlanFlow()
+  epoch++; markInputChanged(mode.value); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []; inputErrors.value = []; predictionError.value = ''; demoNotice.value = ''
 }, { deep: true, flush: 'sync' })
 watch(mode, () => {
-  epoch++; invalidate(); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []; predictionError.value = ''; inputErrors.value = []
+  if (planExperienceId.value !== null) cancelPlanFlow()
+  epoch++; markInputChanged(mode.value); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []; predictionError.value = ''; inputErrors.value = []
   for (const metal of METAL_FIELDS) draft.value.measurements[metal.key].confirmed = false
 }, { flush: 'sync' })
 watch(() => route.query.mode, value => { if (route.path === '/risk') mode.value = modeFromQuery(value) }, { flush: 'sync' })
 watch(batchIntake, () => {
   resetStaleGroupDemoThreshold()
   if (mode.value !== 'batch' || applyingGroupDemo) return
-  epoch++; invalidate(); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []
+  if (planExperienceId.value !== null) cancelPlanFlow()
+  epoch++; markInputChanged('batch'); clearCharts(); showIndividualDetail.value = false; isReasoning.value = false; requestLogs.value = []
   for (const metal of METAL_FIELDS) draft.value.measurements[metal.key].confirmed = false
 }, { deep: true, flush: 'sync' })
 watch([selectedTarget, selectedRow], () => {
@@ -302,6 +319,7 @@ async function fillDemo() {
     draft.value.person.id = participantCode(draft.value.person.id) || createParticipantCode()
     demoNotice.value = response.data.notice || '显式合成填表示例；运行后由真实模型计算。'
     intake.value = null
+    acceptInputSource('individual')
   } else predictionError.value = response.error || '未获取到合成示例，不回退为假数据。'
   demoLoading.value = false
 }
@@ -312,7 +330,7 @@ function resetStaleGroupDemoThreshold() {
   if (cohortWarningThreshold.value === preset.threshold) cohortWarningThreshold.value = 80
   cohortWarningDemoPreset.value = null
 }
-async function importGroupDemo(variant: 'standard' | 'warning' = 'standard') {
+async function importGroupDemo(variant: 'standard' | 'warning' = 'standard', onPhase?: (phase: 'importing' | 'analyzing') => void) {
   if (groupDemoLoading.value || isReasoning.value || mode.value !== 'batch') return
   groupDemoLoading.value = true
   groupDemoVariant.value = variant
@@ -322,11 +340,12 @@ async function importGroupDemo(variant: 'standard' | 'warning' = 'standard') {
     if (batchIntake.value?.file_id || batchResult.value) {
       try {
         await ElMessageBox.confirm('将切换到已核验测量口径的真实公开 NHANES 演示数据，并替换当前页面的群体记录与图表。原上传文件不会删除。是否继续？', '替换当前群体数据', { confirmButtonText: '载入公开演示并计算', cancelButtonText: '保留当前数据', type: 'warning' })
-      } catch { return }
+      } catch { return 'cancelled' }
     }
     if (!active || mode.value !== 'batch' || confirmationEpoch !== epoch) return
     const current = ++epoch
     predictionError.value = ''
+    onPhase?.('importing')
     const response: any = await api.importPredictionBatchDemo()
     if (current !== epoch || !active || mode.value !== 'batch') return
     if (!response.success || !/^FILE-[0-9a-f]{8}$/.test(response.data?.import_result?.file_id || '')
@@ -342,6 +361,7 @@ async function importGroupDemo(variant: 'standard' | 'warning' = 'standard') {
     suppressSelection = true
     batchIntake.value = { file_id: response.data.import_result.file_id, filename: response.data.import_result.filename, provenance: clonePrediction(response.data.provenance || {}) }
     draft.value.measurements = verifiedMeasurements
+    acceptInputSource('batch')
     inputErrors.value = []; inputDialog.value = false; intakeNotice.value = ''
     demoNotice.value = variant === 'warning'
       ? '预警案例演示：复用同一批真实公开 NHANES 数据与真实模型，初始综合阈值设为 75 分，用于体验红色预警界面，不是临床高危判定。只有模型计算成功才显示结果；你仍可调整阈值。'
@@ -353,6 +373,7 @@ async function importGroupDemo(variant: 'standard' | 'warning' = 'standard') {
     if (!active || mode.value !== 'batch' || stagedEpoch !== epoch) return
     cohortWarningThreshold.value = variant === 'warning' ? 75 : 80
     cohortWarningDemoPreset.value = variant === 'warning' ? { file_id: batchIntake.value!.file_id, threshold: 75 } : null
+    onPhase?.('analyzing')
     await runBatch()
   } catch (error: any) {
     predictionError.value = error?.message || '公开数据演示未完成；没有生成模拟模型结果。'
@@ -363,11 +384,56 @@ async function importGroupDemo(variant: 'standard' | 'warning' = 'standard') {
   }
 }
 // RISK_GROUP_DEMO_END
+// Only an explicit in-memory action from the plan page starts this journey.
+// URL parameters select a page; they cannot create or replay an experience.
+function cancelPlanFlow() {
+  cancelPlanExperience()
+  planExperienceId.value = null
+  planExperienceError.value = ''
+  epoch++
+  isReasoning.value = false
+}
+async function runPlanExperience() {
+  const id = planExperienceId.value
+  if (id === null || planExperienceRunning || groupDemoLoading.value || isReasoning.value || !active || mode.value !== 'batch' || !isPlanExperienceCurrent(id)) return
+  planExperienceRunning = true
+  planExperienceStage.value = 'checking'
+  planExperienceError.value = ''
+  const sequenceBefore = analysisCompletion.value?.sequence || 0
+  try {
+    await refreshStatus()
+    if (!active || mode.value !== 'batch' || !isPlanExperienceCurrent(id)) return
+    if (!serviceStatus.value?.ready) throw new Error(serviceError.value || '分析服务暂未就绪，请稍后重试。')
+    const result = await importGroupDemo('standard', phase => { if (isPlanExperienceCurrent(id)) planExperienceStage.value = phase })
+    if (!active || mode.value !== 'batch' || !isPlanExperienceCurrent(id)) return
+    if (result === 'cancelled') { cancelPlanFlow(); return }
+    if (planReady.value && analysisCompletion.value?.mode === 'batch' && analysisCompletion.value.sequence > sequenceBefore) {
+      await router.replace('/plan')
+      return
+    }
+    throw new Error(predictionError.value || '尚未取得本次公开数据的有效估计结果，请重试或取消体验。')
+  } catch (error: any) {
+    if (active && isPlanExperienceCurrent(id)) {
+      planExperienceStage.value = 'failed'
+      planExperienceError.value = error?.message || '公开数据体验未完成，请重试。'
+    }
+  } finally { planExperienceRunning = false }
+}
+function consumePlanExperience() {
+  if (!active || mode.value !== 'batch' || statusLoading.value || groupDemoLoading.value || isReasoning.value || planExperienceRunning) return
+  const pending = takePlanExperience()
+  if (!pending) return
+  planExperienceId.value = pending.id
+  void runPlanExperience()
+}
+const runPublicDemo = () => planExperienceId.value !== null ? runPlanExperience() : importGroupDemo('standard')
+watch([pendingPlanExperience, statusLoading, groupDemoLoading], consumePlanExperience)
 async function refreshSelectedDashboard(source: PredictionRequest) {
   const input = clonePrediction(source)
   const code = participantCode(input.person.id) || createParticipantCode()
   input.person.id = code
   const target = selectedTarget.value
+  const completionTicket = mode.value === 'individual' ? captureAnalysis('individual') : null
   const current = ++epoch
   clearCurrentExplanation()
   predictionError.value = ''; isReasoning.value = true; isThinkingExpanded.value = true
@@ -386,6 +452,7 @@ async function refreshSelectedDashboard(source: PredictionRequest) {
   received.input = clonePrediction(input)
   dashboard.value = received
   setResult(input, dashboard.value.prediction)
+  if (mode.value === 'individual') markAnalysisComplete(completionTicket, dashboard.value.prediction)
   requestLogs.value.push('模型返回12项真实结局，' + dashboard.value.prediction.results.filter(predictionHasValue).length + '项提供探索性估计。')
   requestLogs.value.push('局部解释：' + (dashboard.value.charts.explanation.status === 'AVAILABLE' ? '已由原生模型计算 SHAP' : chartReason(dashboard.value.charts.explanation)))
   requestLogs.value.push('敏感性曲线与双金属网格：' + (dashboard.value.charts.dose_response.status === 'AVAILABLE' && dashboard.value.charts.joint_response.status === 'AVAILABLE' ? '真实输入扰动计算完成' : '部分图表不足，保留原因'))
@@ -394,6 +461,7 @@ async function refreshSelectedDashboard(source: PredictionRequest) {
 async function startReasoning() {
   if (isReasoning.value || groupDemoLoading.value) return
   predictionError.value = ''
+  if (intakeNeedsTransfer.value) { predictionError.value = '数据接入资料已有更新，请返回数据接入并点击进入风险分析，提交当前输入。'; return }
   if (!serviceStatus.value?.ready) { predictionError.value = '模型尚未就绪，请检查本地后端。'; return }
   if (selectedModel.value !== 'm1') { predictionError.value = '所选功能仅为原型，不能执行假计算。'; return }
   if (mode.value === 'batch') { await runBatch(); return }
@@ -409,6 +477,7 @@ async function startReasoning() {
 // RISK_COHORT_RUN_START
 async function runBatch() {
   if (isReasoning.value) return
+  if (intakeNeedsTransfer.value) { predictionError.value = '数据接入资料已有更新，请重新提交当前群体数据后分析。'; return }
   inputErrors.value = measurementErrors(draft.value.measurements)
   predictionError.value = ''
   if (!batchIntake.value?.file_id) { predictionError.value = '请先在数据工作台导入含真实BMI、年龄、性别和三种全血金属的NHANES文件；缺少BMI不能补造。'; return }
@@ -416,6 +485,7 @@ async function runBatch() {
   if (!serviceStatus.value?.ready) { predictionError.value = '模型尚未就绪。'; return }
   const current = ++epoch
   const fileId = batchIntake.value.file_id
+  const completionTicket = captureAnalysis('batch')
   suppressSelection = true
   invalidate(); clearCharts(); showIndividualDetail.value = false; isReasoning.value = true; isThinkingExpanded.value = true
   requestLogs.value = ['已核对全文件样本、单位和分析物；正在一次完成全部对象的12项真实指标估计，非分页推理。']
@@ -430,6 +500,7 @@ async function runBatch() {
   }
   batchResult.value = response.data
   cohortResult.value = response.data
+  markAnalysisComplete(completionTicket, response.data)
   selectedRow.value = null
   isReasoning.value = false
   requestLogs.value.push('整份文件 ' + response.data.total_records + ' 条已全部处理；有效输入 ' + response.data.processed_records + ' 人，跳过 ' + response.data.skipped_records + ' 人（保留原因）。')
@@ -462,19 +533,24 @@ function applyIntakeContext() {
   }
 }
 function activateDashboard() {
+  if (active) { consumePlanExperience(); return }
   resetStaleGroupDemoThreshold()
   active = true; applyIntakeContext()
+  if (inputMode.value !== mode.value && !intakeNeedsTransfer.value) markInputChanged(mode.value)
   if (mode.value === 'batch' && showIndividualDetail.value && dashboard.value?.charts.target !== selectedTarget.value) closeIndividualDetail()
-  refreshStatus(); window.addEventListener('resize', resizeCharts); initDashboardCharts()
+  void refreshStatus().then(consumePlanExperience); window.addEventListener('resize', resizeCharts); initDashboardCharts()
 }
 onMounted(activateDashboard)
 onActivated(activateDashboard)
-onDeactivated(() => { active = false; epoch++; isReasoning.value = false; demoLoading.value = false; window.removeEventListener('resize', resizeCharts); clearCharts() })
-onBeforeUnmount(() => { active = false; epoch++; window.removeEventListener('resize', resizeCharts); clearCharts() })
+onDeactivated(() => { active = false; cancelPlanFlow(); isReasoning.value = false; demoLoading.value = false; window.removeEventListener('resize', resizeCharts); clearCharts() })
+onBeforeUnmount(() => { active = false; cancelPlanFlow(); window.removeEventListener('resize', resizeCharts); clearCharts() })
 </script>
 
 <style lang="scss" scoped>
 @use "sass:color";
+.plan-experience { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; padding:18px 20px; margin-bottom:20px; border:1px solid #bddbd9; border-radius:12px; background:#f0f8f6; color:#225a56; }
+.plan-experience strong { font-size:15px; }.plan-experience p { margin:5px 0 0; font-size:13px; line-height:1.65; }.plan-experience-actions { display:flex; flex-wrap:wrap; gap:8px; }.plan-experience-actions :deep(.el-button + .el-button) { margin-left:0; }
+.plan-experience.has-error { background:#fff8ed; border-color:#e7d3af; color:#825a28; }
 
 :deep(.el-icon svg) {
   max-width: 1em;

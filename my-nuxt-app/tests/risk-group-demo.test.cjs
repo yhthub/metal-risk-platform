@@ -31,7 +31,7 @@ function setup(overrides = {}) {
     inputDialog: vue.ref(true), intakeNotice: vue.ref(''), demoNotice: vue.ref(''),
   }
   const context = vm.createContext({
-    ...state, clonePrediction: plain, METAL_FIELDS: ['pb', 'cd', 'hg'].map(key => ({ key })),
+    ...state, acceptInputSource() {}, clonePrediction: plain, METAL_FIELDS: ['pb', 'cd', 'hg'].map(key => ({ key })),
     measurementErrors: values => Object.keys(measurements).filter(key => !values[key]?.confirmed),
     api: { importPredictionBatchDemo: async () => { calls.imports++; return { success: true, data: plain(payload) } } },
     ElMessageBox: { confirm: async () => { calls.confirms++ } },
@@ -243,7 +243,8 @@ test('applying a verified demo cannot trigger the normal-upload threshold reset'
 })
 
 test('both visible buttons select a named scenario with a shared loading/disabled guard', () => {
-  assert.match(source, /@click="importGroupDemo\('standard'\)"/)
+  assert.match(source, /@click="runPublicDemo"/)
+  assert.match(source, /const runPublicDemo = \(\) => planExperienceId\.value !== null \? runPlanExperience\(\) : importGroupDemo\('standard'\)/)
   assert.match(source, /@click="importGroupDemo\('warning'\)"/)
   assert.match(source, /一键预警案例演示/)
   assert.match(source, /groupDemoLoading\s*&&\s*groupDemoVariant\s*===\s*'warning'/)

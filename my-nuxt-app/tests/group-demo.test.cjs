@@ -18,6 +18,7 @@ function createPage(overrides = {}) {
   }
   const context = vm.createContext({
     ref: vue.ref, ...state, nextTick: vue.nextTick,
+    predictionState: { markIntakeChanged() {} },
     getGroupDemo: async () => ({ success: true, data: structuredClone(info) }),
     importGroupDemo: async () => { calls.import += 1; return { success: true, data: structuredClone(payload) } },
     ElMessageBox: { confirm: async () => { calls.confirms += 1 } },

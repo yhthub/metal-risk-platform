@@ -8,7 +8,7 @@
           <div class="workspace-heading">
             <button type="button" class="back-link" @click="goBack"><el-icon class="back-icon"><ArrowLeft /></el-icon><span class="back-text">返回方案推荐</span></button>
             <span class="divider" aria-hidden="true">|</span>
-            <span class="page-title-top">干预方案报告</span>
+            <span class="page-title-top">典型干预方案报告</span>
           </div>
           <div class="ep-right-zone">
             <div class="user-profile">
@@ -27,7 +27,7 @@
                 <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
               </svg>
               <div class="rh-text">
-                <h1>{{ person.id }} · 干预方案报告</h1>
+                <h1>{{ person.id }} · 典型干预方案报告</h1>
                 <p>{{ person.dept }}</p>
               </div>
             </div>
@@ -39,7 +39,7 @@
             </div>
           </div>
 
-          <p class="report-source">本报告依据预设岗位档案整理干预事项。具体作业安排由岗位负责人确认，个体诊疗与复查项目由职业医师评估。</p>
+          <p class="report-source">本报告为独立的典型职业案例，依据案例岗位档案整理干预事项，不是本次分析对象的个人报告。具体作业安排由岗位负责人确认，个体诊疗与复查项目由职业医师评估。</p>
 
           <!-- 一、干预对象信息 -->
           <div class="report-section">
@@ -136,7 +136,7 @@
             </div>
           </div>
         </div>
-        <section v-else class="report-empty" aria-live="polite"><el-icon><Document /></el-icon><h1>未找到干预对象</h1><p>请返回方案推荐页选择对象，再查看对应报告。</p><el-button type="primary" @click="goBack">返回方案推荐</el-button></section>
+        <section v-else class="report-empty" aria-live="polite"><el-icon><Document /></el-icon><h1>请选择需要查看的方案</h1><p>返回方案推荐页，继续本次分析流程或浏览典型干预案例。</p><el-button type="primary" @click="goBack">返回方案推荐</el-button></section>
       </div>
     </main>
   </div>
@@ -173,12 +173,9 @@ const getTagType = (type) => {
   return 'success'
 }
 
-const person = computed(() => {
-  if (route.query.person == null && route.query.from !== 'causal') return getInterventionPlan('SZ-284')
-  return getInterventionPlan(route.query.person)
-})
+const person = computed(() => getInterventionPlan(route.query.person))
 useHead(() => ({
-  title: `${person.value ? person.value.id + ' · ' : ''}干预方案报告 · ${PRODUCT_SHORT_NAME}`,
+  title: `${person.value ? person.value.id + ' · ' : ''}典型干预方案报告 · ${PRODUCT_SHORT_NAME}`,
 }))
 
 </script>

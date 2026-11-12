@@ -603,6 +603,7 @@ const singleDashboardRef = ref(null)
 const demoSource = ref(false)
 const demoSnapshot = ref('')
 const individualSnapshot = () => JSON.stringify({ job: formData.value.job, singleData: formData.value.singleData, metadata: individualMetadata.value, genderConfirmed: individualGenderConfirmed.value })
+watch(individualSnapshot, () => { predictionState.markIntakeChanged(formData.value.mode === 'batch' ? 'batch' : 'individual') }, { flush: 'sync' })
 const demoEdited = computed(() => demoSource.value && individualSnapshot() !== demoSnapshot.value)
 const hasIndividualInput = computed(() => {
   const empty = createEmptySingleData(formData.value.singleData.objectId)
@@ -777,6 +778,7 @@ const fillGroupDemo = async () => {
     uploadResult.value = payload.import_result
     analysisData.value = payload.analysis
     groupDemoSource.value = payload.provenance
+    predictionState.markIntakeChanged('batch')
     committed = true
     batchImportError.value = ''
     showDashboard.value = true
@@ -795,6 +797,8 @@ const toggleFilter = (status) => { activeFilter.value = activeFilter.value === s
 
 const handleModeChange = (mode) => {
   if (isAnalyzing.value || groupDemoRunning.value) return
+  if (formData.value.mode === mode) return
+  predictionState.markIntakeChanged(mode === 'batch' ? 'batch' : 'individual')
   if (formData.value.mode === 'single') disposeSingleCharts()
   formData.value.mode = mode
   showDashboard.value = false
@@ -829,6 +833,7 @@ const setSelectedFile = (file) => {
     return
   }
   selectedFile.value = new File([file], `群体数据.${extension}`, { type: file.type, lastModified: file.lastModified })
+  predictionState.markIntakeChanged('batch')
   groupDemoSource.value = null
   batchImportError.value = ''
   uploadResult.value = null
@@ -848,6 +853,7 @@ const handleFileDrop = (event) => {
 
 const resetSelectedFile = () => {
   if (isAnalyzing.value || groupDemoRunning.value) return
+  predictionState.markIntakeChanged('batch')
   groupDemoSource.value = null
   batchImportError.value = ''
   selectedFile.value = null
@@ -860,6 +866,7 @@ const resetSelectedFile = () => {
 
 const handleOutcomeChange = () => {
   if (isAnalyzing.value || groupDemoRunning.value) return
+  predictionState.markIntakeChanged('batch')
   groupDemoSource.value = null
   batchImportError.value = ''
   uploadResult.value = null
@@ -950,6 +957,7 @@ const goToRiskWarning = async () => {
       return
     }
     predictionState.batchIntake.value = { file_id: uploadResult.value.file_id }
+    predictionState.acceptInputSource('batch')
     await navigateTo('/risk?mode=batch')
     return
   }
