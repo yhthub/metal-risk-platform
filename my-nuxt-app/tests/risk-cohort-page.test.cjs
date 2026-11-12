@@ -40,7 +40,7 @@ function fixture(n = 45, skipped = 2) {
 function setup(overrides = {}) {
   const calls = []
   const state = { active: true, epoch: 0, suppressSelection: false, mode: vue.ref('batch'), selectedTarget: vue.ref('sbp'), isReasoning: vue.ref(false), analysisProgressState: vue.ref('idle'), inputErrors: vue.ref([]), predictionError: vue.ref(''), inputDialog: vue.ref(false), batchIntake: vue.ref({ file_id: 'FILE-aabbccdd' }), draft: vue.ref(risk.createPredictionDraft()), serviceStatus: vue.ref({ ready: true }), showIndividualDetail: vue.ref(true), requestLogs: vue.ref([]), batchResult: vue.ref(null), cohortResult: vue.ref(null), selectedRow: vue.ref(9) }
-  const context = vm.createContext({ ...state, intakeNeedsTransfer: vue.ref(false), captureAnalysis: () => null, markAnalysisComplete: () => null, measurementErrors: () => [], clonePrediction: plain, cohortResponseError: cohort.cohortResponseError, nextTick: async () => {}, clearCharts: () => {}, invalidate: () => { state.batchResult.value = null; state.cohortResult.value = null; state.selectedRow.value = null }, api: { predictCohort: async body => { calls.push(plain(body)); return { success: true, data: fixture() } } }, ...overrides })
+  const context = vm.createContext({ ...state, requestDurationMs: vue.ref(null), analysisPresentation: { start: () => ({}), elapsed: () => 0, remaining: () => 0, finish: async () => true }, intakeNeedsTransfer: vue.ref(false), captureAnalysis: () => null, markAnalysisComplete: () => null, measurementErrors: () => [], clonePrediction: plain, cohortResponseError: cohort.cohortResponseError, nextTick: async () => {}, clearCharts: () => {}, invalidate: () => { state.batchResult.value = null; state.cohortResult.value = null; state.selectedRow.value = null }, api: { predictCohort: async body => { calls.push(plain(body)); return { success: true, data: fixture() } } }, ...overrides })
   vm.runInContext(script + '\nglobalThis.run = runBatch;', context)
   return { context, state, calls, run: () => context.run() }
 }
@@ -219,7 +219,7 @@ test('keep-alive return after report target change closes stale personal graphs 
     active: false, epoch: 1, mode: vue.ref('batch'), showIndividualDetail: vue.ref(true), selectedTarget: vue.ref('dbp'), selectedRow: vue.ref(45),
     cohortWarningDemoPreset: vue.ref(null), cohortWarningThreshold: vue.ref(80), batchIntake: vue.ref(null), applyingGroupDemo: false,
     dashboard: vue.ref({ charts: { target: 'sbp' } }), cohortResult: vue.ref(complete), batchResult: vue.ref(complete),
-    lastResult: vue.ref({}), lastRequest: vue.ref({}), lastDashboardRequest: vue.ref({ target: 'sbp' }), isReasoning: vue.ref(false), analysisProgressState: vue.ref('idle'), requestLogs: vue.ref([]),
+    lastResult: vue.ref({}), lastRequest: vue.ref({}), lastDashboardRequest: vue.ref({ target: 'sbp' }), isReasoning: vue.ref(false), analysisProgressState: vue.ref('idle'), requestDurationMs: vue.ref(null), requestLogs: vue.ref([]),
     inputMode: vue.ref('batch'), intakeNeedsTransfer: vue.ref(false), markInputChanged: () => { throw Error('Unchanged cohort must not be invalidated') }, consumePlanExperience() {},
     applyIntakeContext: () => {}, refreshStatus: async () => {}, window: { addEventListener: () => {} }, resizeCharts: () => {}, clearCharts: () => {},
     initDashboardCharts: () => { renders++; assert.equal(context.dashboard.value, null, 'Old SBP graph must be cleared before re-render') },

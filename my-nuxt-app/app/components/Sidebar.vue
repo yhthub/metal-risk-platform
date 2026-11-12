@@ -4,7 +4,7 @@
       :aria-expanded="mobileOpen" :aria-controls="navigationId" @click="openMobile">
       <el-icon><Menu /></el-icon>
     </button>
-    <NuxtLink to="/" class="mobile-brand" :title="PRODUCT_NAME">AI Intervention <span>{{ PRODUCT_SHORT_NAME }}</span></NuxtLink>
+    <NuxtLink to="/" class="mobile-brand" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }} <span>面向职业金属复合暴露</span></NuxtLink>
   </div>
   <div v-if="isMobile && mobileOpen" class="navigation-backdrop" aria-hidden="true" @click="closeMobile()" />
   <aside :id="navigationId" ref="sidebarElement" class="sidebar" :class="{ 'is-collapsed': compact, 'is-mobile': isMobile, 'is-open': mobileOpen }"
@@ -16,8 +16,8 @@
         <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
       </svg>
       <div class="brand-text" :title="PRODUCT_NAME">
-        <span class="title-en">AI Intervention</span>
-        <span class="title-cn">{{ PRODUCT_SHORT_NAME }}</span>
+        <span class="brand-title">{{ PRODUCT_SHORT_NAME }}</span>
+        <span class="brand-subtitle">面向职业金属复合暴露</span>
       </div>
       <button ref="collapseTrigger" type="button" class="navigation-toggle sidebar-toggle"
         :aria-label="isMobile ? '关闭导航菜单' : compact ? '展开侧边栏' : '收起侧边栏'"
@@ -208,13 +208,13 @@ $border-light: #E2E8F0;
     display: flex; 
     flex-direction: column; 
   } 
-  .title-en { 
+  .brand-title {
     font-size: 1.1rem; 
-    font-weight: 900; 
+    font-weight: 750;
     color: #111827; 
-    letter-spacing: -0.5px;
+    letter-spacing: 0;
   } 
-  .title-cn { 
+  .brand-subtitle {
     font-size: 0.8rem; 
     font-weight: 600; 
     color: #64748B; 
@@ -292,8 +292,8 @@ $border-light: #E2E8F0;
 .sidebar .brand-logo { background: linear-gradient(110deg, #f2f6fe, white 83%); }
 .sidebar .brand-logo > svg { width: 27px; height: 27px; }
 .sidebar .brand-text { min-width: 0; flex: 1; }
-.sidebar .title-en { font-size: 16px; white-space: nowrap; }
-.sidebar .title-cn { font-size: 11px; letter-spacing: 0; line-height: 1.5; white-space: normal; }
+.sidebar .brand-title { font-size: 16px; white-space: nowrap; line-height: 1.5; }
+.sidebar .brand-subtitle { font-size: 11px; letter-spacing: 0; line-height: 1.5; white-space: normal; }
 .navigation-toggle { width: 40px; height: 40px; padding: 0; flex-shrink: 0; display: inline-flex; justify-content: center; align-items: center; border: 1px solid #e0e8f1; border-radius: 10px; color: #4c7195; background: #fff; cursor: pointer; }
 .navigation-toggle:hover { background: #eff6ff; border-color: #bed8f3; color: #2563eb; }
 .navigation-toggle:focus-visible, .mobile-brand:focus-visible { outline: 2px solid #4295d6; outline-offset: 3px; }

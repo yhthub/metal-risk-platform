@@ -15,13 +15,14 @@ const source = fs.readFileSync(path.join(root, 'app/pages/risk/index.vue'), 'utf
 const script = compiler.parse(source).descriptor.scriptSetup.content
 const syntax = ts.createSourceFile('risk.ts', script, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
 const code = value => ts.transpileModule(value, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText
-const functions = new Set(['cancelPlanFlow', 'clearCurrentExplanation', 'refreshSelectedDashboard', 'runBatch', 'closeIndividualDetail'])
+const functions = new Set(['cancelPlanFlow', 'clearCurrentExplanation', 'refreshSelectedDashboard', 'runBatch', 'closeIndividualDetail', 'runPlanExperience', 'resetStaleGroupDemoThreshold'])
 const selected = syntax.statements.filter(node => ts.isFunctionDeclaration(node) && functions.has(node.name.text)
   || ts.isVariableStatement(node) && node.declarationList.declarations.some(item => item.name.getText(syntax) === 'handleFileRemove')
-  || ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && node.expression.expression.getText(syntax) === 'onDeactivated')
+  || ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && (node.expression.expression.getText(syntax) === 'onDeactivated'
+    || node.expression.expression.getText(syntax) === 'watch' && ['draft', 'mode', 'batchIntake'].includes(node.expression.arguments[0]?.getText(syntax))))
 const progress = source.match(/\/\/ RISK_PROGRESS_STATE_START[\s\S]*?\/\/ RISK_PROGRESS_STATE_END/)[0]
 const pageCode = code(progress + '\n' + selected.map(node => node.getText(syntax)).join('\n')
-  + '\nglobalThis.page = { analysisProgressState, cancelPlanFlow, refreshSelectedDashboard, runBatch, closeIndividualDetail, handleFileRemove };')
+  + '\nglobalThis.page = { analysisProgressState, requestDurationMs, cancelPlanFlow, refreshSelectedDashboard, runBatch, closeIndividualDetail, handleFileRemove, runPlanExperience };')
 const loaded = new Map()
 function utility(name) {
   name = name.replace(/^\.\//, '').replace(/^~\/utils\//, '').replace(/\.ts$/, '')
@@ -50,18 +51,37 @@ function batch(skipped = false) {
     summary: targets.map(target => { const count = !skipped && target === 'sbp' ? 1 : 0; return { target, estimated_count: count, withheld_count: n - count, statistics: { n: count } } }) } }
 }
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
-function setup(t, overrides = {}) {
+function fakeClock() {
+  let time = 0, sequence = 0
+  const timers = new Map()
+  return {
+    now: () => time,
+    schedule: (callback, delay) => { const id = ++sequence; timers.set(id, { callback, at: time + delay }); return id },
+    clear: id => timers.delete(id),
+    advance: ms => { time += ms; for (const [id, timer] of [...timers]) if (timer.at <= time) { timers.delete(id); timer.callback() } },
+    pending: () => timers.size,
+  }
+}
+const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
+function setup(t, overrides = {}, minimumMs = 0) {
   const scope = vue.effectScope()
   t.after(() => scope.stop())
+  const clock = fakeClock()
   let deactivate
   const ctx = {
     ref: vue.ref, watch: vue.watch, nextTick: vue.nextTick, active: true, epoch: 0, suppressSelection: false,
+    createRiskPresentationCycle: () => utility('riskPresentation').createRiskPresentationCycle({ minimumMs, ...clock }),
     isReasoning: vue.ref(false), mode: vue.ref('individual'), selectedTarget: vue.ref('sbp'), selectedRow: vue.ref(null),
     draft: vue.ref(input()), intake: vue.ref(null), batchIntake: vue.ref({ file_id: 'FILE-aabbccdd' }),
     intakeNeedsTransfer: vue.ref(false), inputErrors: vue.ref([]), inputDialog: vue.ref(false), predictionError: vue.ref(''),
     dashboard: vue.ref(null), lastRequest: vue.ref(null), lastResult: vue.ref(null), lastDashboardRequest: vue.ref(null),
     cohortResult: vue.ref(null), batchResult: vue.ref(null), showIndividualDetail: vue.ref(false), requestLogs: vue.ref([]),
     serviceStatus: vue.ref({ ready: true }), planExperienceId: vue.ref(3), planExperienceError: vue.ref(''), demoLoading: vue.ref(false),
+    planExperienceRunning: false, groupDemoLoading: vue.ref(false), planExperienceStage: vue.ref('checking'),
+    planReady: vue.ref(false), analysisCompletion: vue.ref(null), serviceError: vue.ref(''), refreshStatus: async () => {},
+    isPlanExperienceCurrent: id => ctx.planExperienceId.value === id, router: { replace: async () => {} },
+    importGroupDemo: async () => context.page.runBatch(), applyingGroupDemo: false, demoNotice: vue.ref(''),
+    cohortWarningDemoPreset: vue.ref(null), cohortWarningThreshold: vue.ref(80), METAL_FIELDS: risk.METAL_FIELDS,
     clearCharts() {}, resizeCharts() {}, cancelPlanExperience() {}, initDashboardCharts: async () => {},
     onDeactivated: callback => { deactivate = callback }, window: { removeEventListener() {} },
     captureAnalysis: () => null, markAnalysisComplete: () => null, clonePrediction: clone,
@@ -72,10 +92,11 @@ function setup(t, overrides = {}) {
     ...overrides,
   }
   ctx.invalidate = () => { for (const key of ['dashboard', 'lastRequest', 'lastResult', 'lastDashboardRequest', 'cohortResult', 'batchResult', 'selectedRow']) ctx[key].value = null }
+  ctx.markInputChanged = ctx.invalidate
   ctx.setResult = (request, result) => { ctx.lastRequest.value = clone(request); ctx.lastResult.value = clone(result) }
   const context = vm.createContext(ctx)
   scope.run(() => vm.runInContext(pageCode, context))
-  return { context, ...context.page, deactivate: () => deactivate() }
+  return { context, clock, ...context.page, deactivate: () => deactivate() }
 }
 
 test('a successful individual request transitions running to success without an interrupted transient', async t => {
@@ -165,21 +186,150 @@ test('batch failure remains an error rather than an interrupted or completed run
   assert.match(state.context.requestLogs.value.at(-1), /请求超时/)
 })
 
+test('fast responses remain private through 3999ms and publish once at the four-second boundary', async t => {
+  for (const mode of ['individual', 'batch']) {
+    const response = deferred()
+    let receipts = 0
+    const state = setup(t, { mode: vue.ref(mode), markAnalysisComplete: () => { receipts++ }, api: { getPredictionDashboard: () => response.promise, predictCohort: () => response.promise } }, 4000)
+    const run = mode === 'batch' ? state.runBatch() : state.refreshSelectedDashboard(input())
+    state.clock.advance(180)
+    response.resolve(mode === 'batch' ? batch() : dashboard('sbp')); await flush()
+    assert.equal(state.analysisProgressState.value, 'finishing')
+    assert.equal(state.requestDurationMs.value, 180)
+    assert.equal(state.context.isReasoning.value, true)
+    assert.equal(state.context.dashboard.value, null)
+    assert.equal(state.context.cohortResult.value, null)
+    assert.equal(receipts, 0)
+    state.clock.advance(3819); await flush()
+    assert.equal(state.analysisProgressState.value, 'finishing')
+    assert.equal(receipts, 0)
+    state.clock.advance(1); await run
+    assert.equal(state.analysisProgressState.value, 'success')
+    assert.equal(state.context.isReasoning.value, false)
+    assert.equal(receipts, 1)
+    assert.equal(state.requestDurationMs.value, 180, 'The API duration must not include the display minimum')
+    assert.equal(state.clock.pending(), 0)
+  }
+})
+
+test('a request lasting four seconds or longer finishes immediately without a second wait', async t => {
+  for (const duration of [4000, 5200]) {
+    const response = deferred()
+    const state = setup(t, { api: { getPredictionDashboard: () => response.promise } }, 4000)
+    const run = state.refreshSelectedDashboard(input())
+    state.clock.advance(duration); response.resolve(dashboard('sbp')); await run
+    assert.equal(state.analysisProgressState.value, 'success')
+    assert.equal(state.requestDurationMs.value, duration)
+    assert.equal(state.clock.pending(), 0)
+  }
+})
+
+test('failure bypasses the minimum and clears activity immediately', async t => {
+  for (const mode of ['individual', 'batch']) {
+    const response = deferred()
+    const state = setup(t, { mode: vue.ref(mode), api: { getPredictionDashboard: () => response.promise, predictCohort: () => response.promise } }, 4000)
+    const run = mode === 'batch' ? state.runBatch() : state.refreshSelectedDashboard(input())
+    state.clock.advance(90); response.resolve({ success: false, error: '服务失败' }); await run
+    assert.equal(state.analysisProgressState.value, 'error')
+    assert.equal(state.requestDurationMs.value, 90)
+    assert.equal(state.context.isReasoning.value, false)
+    assert.equal(state.clock.pending(), 0)
+  }
+})
+
+test('cancel, source edits, mode changes and KeepAlive departure release a finishing wait without publishing', async t => {
+  for (const mode of ['individual', 'batch']) for (const action of ['cancelPlanFlow', 'deactivate', 'handleFileRemove', 'editInput', 'changeMode']) {
+    let receipts = 0
+    const state = setup(t, { mode: vue.ref(mode), markAnalysisComplete: () => { receipts++ } }, 4000)
+    const run = mode === 'batch' ? state.runBatch() : state.refreshSelectedDashboard(input())
+    await flush()
+    assert.equal(state.analysisProgressState.value, 'finishing')
+    assert.equal(state.clock.pending(), 1)
+    if (action === 'editInput') state.context.draft.value.person.age++
+    else if (action === 'changeMode') state.context.mode.value = mode === 'batch' ? 'individual' : 'batch'
+    else state[action]()
+    await run
+    assert.equal(state.analysisProgressState.value, ['cancelPlanFlow', 'deactivate'].includes(action) ? 'interrupted' : 'idle')
+    assert.equal(state.context.isReasoning.value, false)
+    assert.equal(state.clock.pending(), 0)
+    state.clock.advance(5000); await flush()
+    assert.equal(receipts, 0)
+    assert.equal(state.context.dashboard.value, null)
+    assert.equal(state.context.cohortResult.value, null)
+  }
+})
+
+test('a new target cancels the old finishing cycle without shortening or stopping the new cycle', async t => {
+  const state = setup(t, {}, 4000)
+  const first = state.refreshSelectedDashboard(input())
+  await flush()
+  state.clock.advance(100)
+  state.context.selectedTarget.value = 'dbp'
+  const second = state.refreshSelectedDashboard(input())
+  await first; await flush()
+  assert.equal(state.analysisProgressState.value, 'finishing')
+  assert.equal(state.context.isReasoning.value, true)
+  state.clock.advance(3900); await flush()
+  assert.equal(state.analysisProgressState.value, 'finishing', 'The old 4-second boundary cannot release target B')
+  assert.equal(state.context.dashboard.value, null)
+  state.clock.advance(100); await second
+  assert.equal(state.analysisProgressState.value, 'success')
+  assert.equal(state.context.dashboard.value.charts.target, 'dbp')
+})
+
+test('the one-click plan journey waits for the same presentation cycle and never navigates after cancellation', async t => {
+  for (const cancelled of [false, true]) {
+    const visits = []
+    const state = setup(t, { mode: vue.ref('batch'), router: { replace: async route => { visits.push(route) } } }, 4000)
+    state.context.markAnalysisComplete = () => { state.context.planReady.value = true; state.context.analysisCompletion.value = { mode: 'batch', sequence: 1 } }
+    const journey = state.runPlanExperience()
+    await flush()
+    assert.equal(state.analysisProgressState.value, 'finishing')
+    assert.equal(state.context.planExperienceRunning, true)
+    assert.deepEqual(visits, [])
+    state.clock.advance(3999); await flush()
+    assert.deepEqual(visits, [])
+    if (cancelled) state.cancelPlanFlow()
+    else state.clock.advance(1)
+    await journey
+    assert.deepEqual(visits, cancelled ? [] : ['/plan'])
+    assert.equal(state.context.planExperienceRunning, false)
+    assert.equal(state.clock.pending(), 0)
+  }
+})
+
+test('the production presentation minimum defaults to four seconds and cancelled waits settle', async () => {
+  const clock = fakeClock()
+  const presentation = utility('riskPresentation').createRiskPresentationCycle(clock)
+  const ticket = presentation.start()
+  assert.equal(presentation.remaining(ticket), 4000)
+  const waiting = presentation.finish(ticket)
+  presentation.cancel()
+  assert.equal(await waiting, false)
+  assert.equal(clock.pending(), 0)
+})
+
 test('progress panel opens on each request, collapses only success and keeps failures visible', async t => {
   const source = fs.readFileSync(path.join(root, 'app/components/RiskAnalysisProgress.vue'), 'utf8')
   const script = compiler.parse(source).descriptor.scriptSetup.content
-  const props = vue.reactive({ status: 'idle', entries: [], scope: 'individual', error: '' })
+  const props = vue.reactive({ status: 'idle', entries: [], scope: 'individual', error: '', requestDurationMs: null })
   const scope = vue.effectScope(); t.after(() => scope.stop())
   const context = vm.createContext({ exports: {}, require: () => ({ ...vue, useId: () => 'test-progress' }), defineProps: () => props })
-  scope.run(() => vm.runInContext(code(script + '\nglobalThis.panel = { expanded, cycle };'), context))
+  scope.run(() => vm.runInContext(code(script + '\nglobalThis.panel = { expanded, cycle, title, caption, running };'), context))
   props.status = 'running'; props.entries = ['已提交请求']; await vue.nextTick()
   assert.equal(context.panel.expanded.value, true)
   context.panel.expanded.value = false
   props.entries = ['已提交新的目标请求']; await vue.nextTick()
   assert.equal(context.panel.expanded.value, true)
   assert.equal(context.panel.cycle.value, 2)
+  props.status = 'finishing'; props.requestDurationMs = 180; await vue.nextTick()
+  assert.equal(context.panel.expanded.value, true)
+  assert.equal(context.panel.running.value, true)
+  assert.equal(context.panel.cycle.value, 2, 'Finishing continues the same animation cycle')
+  assert.match(context.panel.title.value, /整理分析结果/)
   props.status = 'success'; await vue.nextTick()
   assert.equal(context.panel.expanded.value, false)
+  assert.match(context.panel.caption.value, /0\.2 秒/, 'Only actual API elapsed time is displayed')
   for (const status of ['error', 'interrupted']) {
     props.status = status; await vue.nextTick()
     assert.equal(context.panel.expanded.value, true)

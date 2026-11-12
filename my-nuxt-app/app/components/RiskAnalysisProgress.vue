@@ -1,5 +1,5 @@
 <template>
-  <section class="risk-progress" :class="['is-' + status, { 'is-expanded': expanded }]"
+  <section class="risk-progress" :class="['is-' + status, { 'is-expanded': expanded, 'is-active': running }]"
     data-risk-progress :data-progress-state="status" aria-label="风险分析过程">
     <button type="button" class="progress-header" :aria-expanded="expanded" :aria-controls="bodyId" @click="expanded = !expanded">
       <span class="progress-mark" aria-hidden="true">
@@ -23,18 +23,18 @@
         <div class="progress-content">
           <ol :key="cycle" class="progress-timeline" aria-label="本次分析记录">
             <li v-for="(entry, index) in entries" :key="index + ':' + entry" class="progress-step" data-progress-step
-              :style="{ '--step-delay': Math.min(index * 65, 260) + 'ms' }">
+              :style="{ '--step-delay': Math.min(index * 120, 480) + 'ms' }">
               <span class="step-dot" aria-hidden="true" /><p>{{ entry }}</p>
             </li>
             <li v-if="running" class="progress-step progress-active" data-progress-step style="--step-delay: 100ms">
               <span class="step-dot" aria-hidden="true" />
-              <div><p>正在等待模型返回{{ scope === 'batch' ? '整批分析结果' : '分析结果' }}</p><span class="step-detail">{{ scope === 'batch' ? '按本次导入的全部对象进行分析。' : '根据当前输入计算指标，并整理分析结果。' }}</span><span class="waiting-trace" aria-hidden="true" /></div>
+              <div><p>{{ status === 'finishing' ? '正在整理分析结果' : `正在等待模型返回${scope === 'batch' ? '整批分析结果' : '分析结果'}` }}</p><span class="step-detail">{{ status === 'finishing' ? '正在准备本次分析的指标、图表与结果说明。' : scope === 'batch' ? '按本次导入的全部对象进行分析。' : '根据当前输入计算指标，并整理分析结果。' }}</span><span class="waiting-trace" aria-hidden="true" /></div>
             </li>
             <li v-else-if="status === 'error' && error && !entries.some(entry => entry.includes(error))" class="progress-step progress-notice" data-progress-step>
               <span class="step-dot" aria-hidden="true" /><p>{{ error }}</p>
             </li>
             <li v-else-if="status === 'interrupted'" class="progress-step progress-notice" data-progress-step>
-              <span class="step-dot" aria-hidden="true" /><p>已离开或变更本次分析，未将未完成的请求作为新结果。</p>
+              <span class="step-dot" aria-hidden="true" /><p>本次流程已中断，请重新运行分析后查看结果。</p>
             </li>
           </ol>
         </div>
@@ -47,48 +47,48 @@
 import { computed, ref, useId, watch } from 'vue'
 
 const props = defineProps<{
-  status: 'idle' | 'running' | 'success' | 'error' | 'interrupted'
+  status: 'idle' | 'running' | 'finishing' | 'success' | 'error' | 'interrupted'
   entries: string[]
   scope: 'individual' | 'batch'
   error?: string
+  requestDurationMs?: number | null
 }>()
 const bodyId = `risk-progress-${useId()}`
 const expanded = ref(false)
 const cycle = ref(0)
-const durationMs = ref<number | null>(null)
-let startedAt: number | null = null
-const running = computed(() => props.status === 'running')
+const running = computed(() => props.status === 'running' || props.status === 'finishing')
 const title = computed(() => ({
   idle: '分析过程',
   running: props.scope === 'batch' ? '正在分析群体数据' : '正在分析当前对象',
+  finishing: '正在整理分析结果',
   success: '分析已完成',
   error: '分析暂未完成',
   interrupted: '本次分析已中断',
 })[props.status])
 const caption = computed(() => {
-  if (running.value) return '正在处理本次请求，请稍候'
+  if (props.status === 'finishing') return '模型计算已完成，正在准备结果展示'
+  if (props.status === 'running') return '正在处理本次请求，请稍候'
   if (props.status === 'error') return '查看原因后，可重新运行分析'
   if (props.status === 'interrupted') return '重新运行后，可继续查看分析过程'
-  const duration = durationMs.value === null ? '' : ` · 请求耗时 ${(durationMs.value / 1000).toFixed(1)} 秒`
+  const duration = props.requestDurationMs == null ? '' : ` · 请求耗时 ${(props.requestDurationMs / 1000).toFixed(1)} 秒`
   return `${props.entries.length} 条分析记录${duration}`
 })
 
 // An entry-array replacement marks a new request even when the status remains
 // running (for example, switching targets before the previous response arrives).
-// Time only describes the observed request; no timer invents stages or delays results.
+// The page owns the cancellable presentation period. Request duration comes from
+// the transport timing and never includes the finishing presentation.
 watch([() => props.status, () => props.entries], ([status, entries], previous) => {
   const [before, beforeEntries] = previous || []
   if (status === 'running' && (before !== 'running' || entries !== beforeEntries)) {
-    startedAt = Date.now()
-    durationMs.value = null
     cycle.value++
     expanded.value = true
-  } else if (status !== 'running') {
-    if (before === 'running' && startedAt !== null) durationMs.value = Math.max(0, Date.now() - startedAt)
-    startedAt = null
+  } else if (status === 'finishing' && before !== 'running' && before !== 'finishing') {
+    expanded.value = true
+  } else if (status !== 'running' && status !== 'finishing') {
     if (status === 'success') expanded.value = false
     if (status === 'error' || status === 'interrupted') expanded.value = true
-    if (status === 'idle') { expanded.value = false; durationMs.value = null }
+    if (status === 'idle') expanded.value = false
   }
 }, { immediate: true })
 </script>
@@ -117,7 +117,7 @@ watch([() => props.status, () => props.entries], ([status, entries], previous) =
 .progress-step:not(:last-child)::after { content: ''; position: absolute; left: 0; top: 12px; bottom: -12px; width: 1px; background: #cddfea; }
 .step-dot { position: absolute; z-index: 1; left: -3px; top: 9px; width: 7px; height: 7px; box-sizing: border-box; border: 1.5px solid #7da3bb; border-radius: 50%; background: #f7fafd; }
 .progress-step p { margin: 0; }
-.is-expanded .progress-step { animation: record-arrive .25s ease-out both; animation-delay: var(--step-delay, 0ms); }
+.is-expanded .progress-step { animation: record-arrive .38s ease-out both; animation-delay: var(--step-delay, 0ms); }
 .progress-active { color: #315d7e; }
 .progress-active .step-dot { background: #568ba8; border-color: #568ba8; }
 .step-detail { display: block; margin-top: 3px; color: #728a9b; font-size: 12px; }
@@ -127,9 +127,9 @@ watch([() => props.status, () => props.entries], ([status, entries], previous) =
 .activity-dots i { width: 3px; height: 3px; border-radius: 50%; background: #6d9cb5; animation: request-dot 1.8s ease-in-out infinite; }
 .activity-dots i:nth-child(2) { animation-delay: .2s; }
 .activity-dots i:nth-child(3) { animation-delay: .4s; }
-.is-running .progress-orbit { border-top-color: #5a8eb1; border-right-color: #84adae; animation: request-orbit 3.6s linear infinite; }
-.is-running .progress-symbol { animation: request-breathe 2.6s ease-in-out infinite; }
-.is-running .progress-active .step-dot { animation: request-beacon 2s ease-in-out infinite; }
+.is-active .progress-orbit { border-top-color: #5a8eb1; border-right-color: #84adae; animation: request-orbit 3.6s linear infinite; }
+.is-active .progress-symbol { animation: request-breathe 2.6s ease-in-out infinite; }
+.is-active .progress-active .step-dot { animation: request-beacon 2s ease-in-out infinite; }
 .is-success { --progress-accent: #4c827e; }
 .is-success .progress-orbit { background: #e8f2f0; border-color: #d5e7e2; }
 .is-success .progress-symbol { position: relative; }
@@ -157,7 +157,7 @@ watch([() => props.status, () => props.entries], ([status, entries], previous) =
 @media (max-width: 360px) { .progress-toggle { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .progress-reveal,.progress-chevron { transition: none; }
-  .is-expanded .progress-step,.is-running .progress-orbit,.is-running .progress-symbol,.is-running .progress-active .step-dot,.activity-dots i,.waiting-trace::after { animation: none; }
+  .is-expanded .progress-step,.is-active .progress-orbit,.is-active .progress-symbol,.is-active .progress-active .step-dot,.activity-dots i,.waiting-trace::after { animation: none; }
   .waiting-trace::after { transform: none; opacity: .55; }
 }
 </style>

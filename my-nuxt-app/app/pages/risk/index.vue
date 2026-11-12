@@ -56,7 +56,8 @@
         </details>
         <RiskAnalysisProgress v-if="isReasoning || requestLogs.length || reasoningComplete"
           class="gemini-thinking-container" :status="analysisProgressState" :entries="requestLogs"
-          :scope="mode === 'batch' && !showIndividualDetail ? 'batch' : 'individual'" :error="predictionError" />
+          :scope="mode === 'batch' && !showIndividualDetail ? 'batch' : 'individual'" :error="predictionError"
+          :request-duration-ms="requestDurationMs" />
         <section v-if="mode === 'batch' && cohortResult" class="cohort-results">
           <RiskCohortDashboard :result="cohortResult" :target="selectedTarget" :target-options="targetOptions" :warning-threshold="cohortWarningThreshold" @update:warning-threshold="cohortWarningThreshold = $event" @select-target="selectedTarget = $event" @inspect-person="inspectCohortPerson" />
           <div class="bottom-action-bar cohort-action-bar"><el-button type="primary" @click="goToPlan">进入方案推荐</el-button><el-button type="success" plain :icon="Document" @click="goToReportPage">群体分析报告</el-button><el-button @click="downloadCompositeWarning">下载综合预警排序</el-button><el-button @click="downloadCohortSummary">下载全群汇总</el-button><el-button @click="downloadCohortRanking">下载所选结局排序</el-button><el-button @click="downloadAllCohortRecords">下载全部对象结果</el-button></div>
@@ -136,6 +137,7 @@ import { EDUCATION_OPTIONS, INTERVAL_NOTE, MARITAL_OPTIONS, METAL_FIELDS, PREDIC
 import { availableShapItems, buildDoseOption, buildGaugeOption, buildImportanceOption, buildJointOption, buildRankOption, chartReason, selectedOutcome } from '~/utils/riskDashboard'
 import { cohortRankingCsv, cohortResponseError, cohortSummaryCsv } from '~/utils/riskCohort'
 import { buildCohortWarning, warningRankingCsv } from '~/utils/cohortWarning'
+import { createRiskPresentationCycle } from '~/utils/riskPresentation'
 import type { MetalKey, PredictionRequest, PredictionStatus } from '~/utils/riskPrediction'
 import type { DashboardResponse } from '~/utils/riskDashboard'
 
@@ -189,15 +191,20 @@ const groupDemoVariant = ref<'standard' | 'warning'>('standard')
 const planExperienceId = ref<number | null>(null)
 const planExperienceStage = ref<'checking' | 'importing' | 'analyzing' | 'failed'>('checking')
 const planExperienceError = ref('')
-const planExperienceTitle = computed(() => ({ checking: '正在检查分析服务', importing: '正在载入公开数据', analyzing: '正在运行风险分析', failed: '本次体验尚未完成' })[planExperienceStage.value])
+const planExperienceTitle = computed(() => planExperienceStage.value === 'analyzing' && analysisProgressState.value === 'finishing' ? '正在整理分析结果' : ({ checking: '正在检查分析服务', importing: '正在载入公开数据', analyzing: '正在运行风险分析', failed: '本次体验尚未完成' })[planExperienceStage.value])
 let planExperienceRunning = false
 const demoNotice = ref('')
 const intakeNotice = ref('')
 const isReasoning = ref(false)
 // RISK_PROGRESS_STATE_START
-const analysisProgressState = ref<'idle' | 'running' | 'success' | 'error' | 'interrupted'>('idle')
+const analysisProgressState = ref<'idle' | 'running' | 'finishing' | 'success' | 'error' | 'interrupted'>('idle')
+const requestDurationMs = ref<number | null>(null)
+const analysisPresentation = createRiskPresentationCycle()
+watch(analysisProgressState, status => { if (status === 'idle') requestDurationMs.value = null }, { flush: 'sync' })
 watch(isReasoning, pending => {
-  if (!pending && analysisProgressState.value === 'running') analysisProgressState.value = 'interrupted'
+  if (pending) return
+  analysisPresentation.cancel()
+  if (analysisProgressState.value === 'running' || analysisProgressState.value === 'finishing') analysisProgressState.value = 'interrupted'
 }, { flush: 'sync' })
 // RISK_PROGRESS_STATE_END
 const requestLogs = ref<string[]>([])
@@ -440,11 +447,14 @@ async function refreshSelectedDashboard(source: PredictionRequest) {
   const completionTicket = mode.value === 'individual' ? captureAnalysis('individual') : null
   const current = ++epoch
   clearCurrentExplanation()
+  const presentation = analysisPresentation.start()
+  requestDurationMs.value = null
   predictionError.value = ''; analysisProgressState.value = 'running'; isReasoning.value = true
   lastDashboardRequest.value = { input: clonePrediction(input), target }
   requestLogs.value = ['已核对本次对象与测量口径：' + (input.person.id || '未提供编号'), '已发送真实模型请求：' + (targetOptions.find(item => item.value === target)?.label || target)]
   const response: any = await api.getPredictionDashboard({ input, target })
   if (current !== epoch || !active || target !== selectedTarget.value) return
+  requestDurationMs.value = analysisPresentation.elapsed(presentation)
   if (!response.success || response.data?.charts?.target !== target || !Array.isArray(response.data?.prediction?.results)) {
     predictionError.value = response.error || '未得到符合契约的真实模型响应；没有生成模拟图表。'
     requestLogs.value.push('请求未完成：' + predictionError.value)
@@ -454,12 +464,14 @@ async function refreshSelectedDashboard(source: PredictionRequest) {
   const received = response.data as DashboardResponse
   received.prediction.person_id = code
   received.input = clonePrediction(input)
+  requestLogs.value.push('模型返回12项真实结局，' + received.prediction.results.filter(predictionHasValue).length + '项提供探索性估计。')
+  requestLogs.value.push('局部解释：' + (received.charts.explanation.status === 'AVAILABLE' ? '已由原生模型计算 SHAP' : chartReason(received.charts.explanation)))
+  requestLogs.value.push('敏感性曲线与双金属网格：' + (received.charts.dose_response.status === 'AVAILABLE' && received.charts.joint_response.status === 'AVAILABLE' ? '真实输入扰动计算完成' : '部分图表不足，保留原因'))
+  if (analysisPresentation.remaining(presentation) > 0) analysisProgressState.value = 'finishing'
+  if (!await analysisPresentation.finish(presentation) || current !== epoch || !active || target !== selectedTarget.value) return
   dashboard.value = received
-  setResult(input, dashboard.value.prediction)
-  if (mode.value === 'individual') markAnalysisComplete(completionTicket, dashboard.value.prediction)
-  requestLogs.value.push('模型返回12项真实结局，' + dashboard.value.prediction.results.filter(predictionHasValue).length + '项提供探索性估计。')
-  requestLogs.value.push('局部解释：' + (dashboard.value.charts.explanation.status === 'AVAILABLE' ? '已由原生模型计算 SHAP' : chartReason(dashboard.value.charts.explanation)))
-  requestLogs.value.push('敏感性曲线与双金属网格：' + (dashboard.value.charts.dose_response.status === 'AVAILABLE' && dashboard.value.charts.joint_response.status === 'AVAILABLE' ? '真实输入扰动计算完成' : '部分图表不足，保留原因'))
+  setResult(input, received.prediction)
+  if (mode.value === 'individual') markAnalysisComplete(completionTicket, received.prediction)
   analysisProgressState.value = 'success'; isReasoning.value = false
   await initDashboardCharts()
 }
@@ -492,10 +504,13 @@ async function runBatch() {
   const fileId = batchIntake.value.file_id
   const completionTicket = captureAnalysis('batch')
   suppressSelection = true
+  const presentation = analysisPresentation.start()
+  requestDurationMs.value = null
   invalidate(); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'running'; isReasoning.value = true
   requestLogs.value = ['已核对全文件样本、单位和分析物。', '已提交整份文件分析请求，覆盖全部对象的12项指标。']
   const response: any = await api.predictCohort({ file_id: fileId, measurements: clonePrediction(draft.value.measurements) })
   if (current !== epoch || !active || mode.value !== 'batch' || batchIntake.value?.file_id !== fileId) { suppressSelection = false; return }
+  requestDurationMs.value = analysisPresentation.elapsed(presentation)
   const completenessError = response.success ? cohortResponseError(response.data) : null
   if (!response.success || completenessError || response.data?.file_id !== fileId) {
     analysisProgressState.value = 'error'; isReasoning.value = false; suppressSelection = false
@@ -503,12 +518,17 @@ async function runBatch() {
     requestLogs.value.push('整份文件分析未完成：' + predictionError.value)
     return
   }
+  requestLogs.value.push('整份文件 ' + response.data.total_records + ' 条已全部处理；有效输入 ' + response.data.processed_records + ' 人，跳过 ' + response.data.skipped_records + ' 人（保留原因）。')
+  requestLogs.value.push('已整理全群综合相对预警、各结局分布与统计。')
+  if (analysisPresentation.remaining(presentation) > 0) analysisProgressState.value = 'finishing'
+  if (!await analysisPresentation.finish(presentation) || current !== epoch || !active || mode.value !== 'batch' || batchIntake.value?.file_id !== fileId) {
+    if (current === epoch) suppressSelection = false
+    return
+  }
   batchResult.value = response.data
   cohortResult.value = response.data
   markAnalysisComplete(completionTicket, response.data)
   selectedRow.value = null
-  requestLogs.value.push('整份文件 ' + response.data.total_records + ' 条已全部处理；有效输入 ' + response.data.processed_records + ' 人，跳过 ' + response.data.skipped_records + ' 人（保留原因）。')
-  requestLogs.value.push('已整理全群综合相对预警、各结局分布与统计。')
   analysisProgressState.value = 'success'; isReasoning.value = false
   await nextTick()
   suppressSelection = false
@@ -527,7 +547,7 @@ async function inspectCohortPerson(rowNumber: number) {
   await refreshSelectedDashboard(clonePrediction(record.input))
 }
 function closeIndividualDetail() {
-  epoch++; showIndividualDetail.value = false; selectedRow.value = null; analysisProgressState.value = cohortResult.value ? 'success' : 'idle'; isReasoning.value = false; clearCurrentExplanation()
+  epoch++; showIndividualDetail.value = false; selectedRow.value = null; requestDurationMs.value = null; analysisProgressState.value = cohortResult.value ? 'success' : 'idle'; isReasoning.value = false; clearCurrentExplanation()
   requestLogs.value = cohortResult.value ? ['整份文件分析已完成，当前展示全部对象的群体视角。'] : []
 }
 function applyIntakeContext() {

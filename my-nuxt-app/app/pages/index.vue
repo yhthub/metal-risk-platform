@@ -8,7 +8,7 @@
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
             </svg>
           </div>
-          <span class="logo-text" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }}</span><span class="logo-text-mobile" :title="PRODUCT_NAME">AI Intervention</span>
+          <span class="logo-text" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }}</span><span class="logo-text-mobile" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }}</span>
         </div>
         
         <nav class="nav-menu" aria-label="主要功能">
@@ -619,9 +619,10 @@ $color-border: #E5E7EB;
   .system-nav .nav-wrapper { padding: 0 16px; gap: 10px; }
   .system-nav .nav-left { min-width: 0; gap: 8px; }
   .system-nav .nav-left .logo-text { display: none; }
-  .logo-text-mobile { display: inline; font-weight: 750; font-size: 14px; }
+  .logo-text-mobile { display: inline; font-weight: 750; font-size: 14px; white-space: nowrap; }
   .system-nav .nav-left .logo-mark { flex-shrink: 0; width: 23px; height: 23px; }
-  .system-nav .nav-right .btn-outline { display: none; }
+  .system-nav .nav-right { flex-shrink: 0; }
+  .system-nav .nav-right a.btn-outline { display: none; }
   .system-nav .nav-right button { font-size: 12px; height: 38px; padding: 0 12px; white-space: nowrap; }
   .content-wrapper { padding: 104px 18px 48px; }
   .hero-section { margin: 12px 0 28px; }
