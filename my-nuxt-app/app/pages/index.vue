@@ -559,8 +559,8 @@ $color-border: #E5E7EB;
 .guide-heading { margin-bottom: 22px; > span { font-size: 12px; color: #1f77b4; font-weight: 700; } h2 { margin: 7px 0 0; font-size: 23px; color: #243b53; } }
 .guide-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .guide-card {
-  --guide-ink: #245e87;
-  --guide-paper: #eef5fa;
+  --guide-ink: #365b78;
+  --guide-paper: #f3f6f9;
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   gap: 8px;
@@ -571,8 +571,8 @@ $color-border: #E5E7EB;
   border-radius: 12px;
   text-decoration: none;
 
-  &.guide-cleaning { --guide-ink: #27645a; --guide-paper: #edf5f1; }
-  &.guide-medicine { --guide-ink: #514c81; --guide-paper: #f3f2f8; }
+  &.guide-cleaning { --guide-ink: #426f75; --guide-paper: #f1f6f6; }
+  &.guide-medicine { --guide-ink: #3e5872; --guide-paper: #f3f5f8; }
   &:hover, &:focus-visible { border-color: var(--guide-ink); }
   &:hover b, &:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
   .guide-art {

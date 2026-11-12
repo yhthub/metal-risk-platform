@@ -369,8 +369,8 @@ onMounted(refreshStatus)
   cursor: pointer;
   transition: border-color .18s, transform .18s, box-shadow .18s;
 }
-.quick-prompts .kidney-study { --prompt-color: #37776e; --prompt-tint: #eef7f4; }
-.quick-prompts .mixed-metals { --prompt-color: #56699e; --prompt-tint: #f1f2fa; }
+.quick-prompts .kidney-study { --prompt-color: #426f75; --prompt-tint: #f2f7f7; }
+.quick-prompts .mixed-metals { --prompt-color: #4c667f; --prompt-tint: #f3f5f8; }
 .quick-prompts button:hover { transform: translateY(-2px); border-color: var(--prompt-color); box-shadow: 0 8px 22px #315c8410; }
 .prompt-art { grid-area: art; display: block; width: clamp(58px,5.6vw,76px); height: 60px; object-fit: contain; object-position: left center; }
 .prompt-label { grid-area: label; color: var(--prompt-color); font-size: 12px; line-height: 1.5; font-weight: 550; }
