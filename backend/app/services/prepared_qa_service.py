@@ -5,6 +5,7 @@ from functools import lru_cache
 import html
 import json
 import logging
+import os
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
@@ -83,7 +84,7 @@ def _load_answers(path):
 
 def prepared_answer(message, history=None, model=None, sources=None):
     """Whitespace trimming is the only normalization; follow-ups always miss."""
-    if history or sources not in (None, []) or model not in (None, "", "gpt-6.1-sol"):
+    if history or sources not in (None, []) or model not in (None, "", "gpt-6.1-sol", os.getenv("RAG_LLM_MODEL")):
         return None
     question = message.strip()
     if question not in QUESTIONS:

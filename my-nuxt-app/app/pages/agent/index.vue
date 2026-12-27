@@ -168,7 +168,7 @@ const successfulHistory = () => {
   }
   return history.slice(-12)
 }
-const preparedEligible = computed(() => quickPrompts.some(prompt => prompt.question === userInput.value.trim()) && successfulHistory().length === 0 && ['', 'gpt-6.1-sol'].includes(currentModel.value))
+const preparedEligible = computed(() => quickPrompts.some(prompt => prompt.question === userInput.value.trim()) && successfulHistory().length === 0)
 const canSend = computed(() => !isGenerating.value && (preparedEligible.value || (serviceAvailable.value && !checkingStatus.value)))
 const corpusName = computed(() => runtimeStatus.value?.corpus?.name || '')
 const messageRetrieval = (msg: VisitorMessage) => retrievalPresentation(msg.retrieval, { bm25: msg.sparseHits.length, medcpt: msg.denseHits.length })
