@@ -51,6 +51,9 @@ ENV/
 backend/venv/
 backend/env/
 backend/.venv/
+backend/.venv-prediction/
+# Prepared, hashed inference assets are local runtime data, not source code.
+models/nhanes_v5/
 
 # Uploads & Temporary files
 backend/data/uploads/*
@@ -79,3 +82,4 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
