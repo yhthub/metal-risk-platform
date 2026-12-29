@@ -2,6 +2,22 @@ export default defineNuxtConfig({
   buildDir: '.nuxt',
   compatibilityDate: '2024-11-01',
   devtools: { enabled: true },
+  app: {
+    head: {
+      meta: [
+        { name: 'color-scheme', content: 'light' },
+        { name: 'theme-color', content: '#03060d' },
+      ],
+      link: [
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        {
+          rel: 'stylesheet',
+          href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap',
+        },
+      ],
+    },
+  },
   runtimeConfig: {
     public: {
       apiBase: '',

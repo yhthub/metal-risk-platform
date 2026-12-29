@@ -133,27 +133,31 @@ onUnmounted(() => { removeAccessListener?.() })
 </script>
 
 <style scoped>
-.public-demo-note { position: static; margin: 0; padding: 12px 24px; background: #f5f8fc; border-top: 1px solid #e2eaf4; color: #73869e; font-size: 11px; line-height: 1.7; text-align: center; }
-.access-bootstrap { min-height: 100vh; display: grid; place-items: center; background: #f5f8fc; padding: 40px; }
-.access-bootstrap-card { width: min(560px, 100%); padding: 46px; background: #fff; border: 1px solid #dfe8f4; border-radius: 18px; box-shadow: 0 16px 45px #18375b0c; }
-.access-eyebrow { color: #3682d5; font-size: 11px; font-weight: 700; letter-spacing: .13em; }
-.access-bootstrap h1 { margin: 18px 0 12px; color: #1c3555; font-size: 27px; }
-.access-bootstrap p { margin-bottom: 24px; font-size: 14px; color: #63768d; line-height: 1.8; }
-.access-settings-trigger { position: fixed; right: 20px; bottom: 18px; z-index: 1900; display: flex; gap: 8px; align-items: center; padding: 9px 13px; border: 1px solid #d8e5f3; border-radius: 20px; background: #ffffffed; color: #436183; font-size: 12px; box-shadow: 0 3px 14px #1938570b; cursor: pointer; }
-.access-status-dot { width: 6px; height: 6px; border-radius: 50%; background: #d1a45a; }
-.access-status-dot.verified { background: #31a58b; }
-.access-description { margin: 0 0 16px; color: #68788d; line-height: 1.75; font-size: 13px; }
-.access-current-state { background: #f1f7fd; border: 1px solid #e0ecf8; border-radius: 8px; padding: 10px 12px; color: #2c609c; font-size: 13px; }
+.public-demo-note { position: static; margin: 0; padding: 9px 24px; background: rgba(245, 245, 247, 0.92); border-top: 1px solid rgba(15, 23, 42, 0.065); color: #6e6e73; font-size: 0.74rem; line-height: 1.6; text-align: center; }
+.access-bootstrap { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: radial-gradient(880px 460px at 22% 8%, rgba(66, 133, 244, 0.1), transparent 65%), radial-gradient(760px 420px at 82% 92%, rgba(139, 92, 246, 0.08), transparent 65%), #f5f5f7; padding: 32px; }
+.access-bootstrap-card { box-sizing: border-box; width: min(520px, 100%); padding: 44px 40px; background: rgba(255, 255, 255, 0.88); backdrop-filter: blur(24px) saturate(180%); border: 1px solid rgba(15, 23, 42, 0.07); border-radius: 26px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.025), 0 24px 60px -16px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.96); }
+.access-eyebrow { font-family: var(--font-sans); color: #0071e3; font-size: 0.76rem; font-weight: 600; letter-spacing: 0.04em; }
+.access-bootstrap h1 { font-family: var(--font-display); margin: 12px 0 10px; color: #1d1d1f; font-size: 1.7rem; letter-spacing: -0.028em; }
+.access-bootstrap p { margin-bottom: 24px; font-size: 0.92rem; color: #6e6e73; line-height: 1.72; }
+.access-settings-trigger { position: fixed; right: 20px; bottom: 18px; z-index: 1900; display: flex; gap: 8px; align-items: center; padding: 9px 16px; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 999px; background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(18px) saturate(180%); color: #1d1d1f; font-size: 0.78rem; font-weight: 600; box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92); cursor: pointer; transition: border-color 0.2s ease, transform 0.22s ease, box-shadow 0.22s ease; }
+.access-settings-trigger:hover { border-color: rgba(0, 113, 227, 0.26); color: #0071e3; transform: translateY(-1px); }
+.access-status-dot { width: 7px; height: 7px; border-radius: 50%; background: #d97706; }
+.access-status-dot.verified { background: #0d9488; box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.16); }
+.access-description { margin: 0 0 16px; color: #515154; line-height: 1.7; font-size: 0.85rem; }
+.access-current-state { background: rgba(0, 113, 227, 0.07); border: 1px solid rgba(0, 113, 227, 0.16); border-radius: 12px; padding: 10px 14px; color: #0066cc; font-size: 0.84rem; font-weight: 600; }
 .access-form { margin-top: 20px; }
-.access-form label { display: block; margin-bottom: 8px; color: #253b58; font-size: 13px; font-weight: 600; }
-.access-form input { box-sizing: border-box; width: 100%; border: 1px solid #d7e1ec; border-radius: 8px; padding: 11px 12px; color: #24415f; background: #fff; font: inherit; }
-.access-form input:focus { outline: 2px solid #b6d9ff; border-color: #3784d8; }
-.access-memory-note { margin: 9px 0 18px; color: #8190a4; line-height: 1.7; font-size: 11px; }
-.access-error { color: #b94d4d; font-size: 12px; line-height: 1.7; }
+.access-form label { display: block; margin-bottom: 8px; color: #1d1d1f; font-size: 0.84rem; font-weight: 600; }
+.access-form input { box-sizing: border-box; width: 100%; border: 1px solid rgba(15, 23, 42, 0.14); border-radius: 12px; padding: 11px 14px; color: #1d1d1f; background: #fff; font: inherit; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+.access-form input:focus { outline: none; border-color: #0071e3; box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.12); }
+.access-memory-note { margin: 9px 0 18px; color: #6e6e73; line-height: 1.65; font-size: 0.76rem; }
+.access-error { color: #d92d20; font-size: 0.8rem; line-height: 1.65; font-weight: 500; }
 .access-form-actions, .access-dialog-footer { display: flex; align-items: center; gap: 10px; }
 .access-dialog-footer { justify-content: space-between; }
-.access-action { border: 1px solid #d4e0ed; border-radius: 8px; padding: 10px 14px; background: #fff; color: #466482; cursor: pointer; font-size: 12px; }
-.access-action.primary { color: #fff; background: #287fd5; border-color: #287fd5; }
+.access-action { border: 1px solid rgba(15, 23, 42, 0.14); border-radius: 999px; padding: 9px 18px; background: #fff; color: #1d1d1f; cursor: pointer; font-size: 0.82rem; font-weight: 600; transition: all 0.2s ease; }
+.access-action:hover:not(:disabled) { border-color: rgba(15, 23, 42, 0.26); background: #f5f5f7; }
+.access-action.primary { color: #fff; background: linear-gradient(180deg, #1a84ff 0%, #0071e3 100%); border-color: #0071e3; box-shadow: 0 4px 12px -2px rgba(0, 113, 227, 0.34); }
+.access-action.primary:hover:not(:disabled) { background: linear-gradient(180deg, #1279f0 0%, #0062c8 100%); }
 .access-action:disabled, .access-clear:disabled { cursor: wait; opacity: .65; }
-.access-clear { padding: 5px 0; border: 0; background: none; color: #73869e; font-size: 12px; cursor: pointer; }
+.access-clear { padding: 5px 0; border: 0; background: none; color: #6e6e73; font-size: 0.78rem; cursor: pointer; }
+.access-clear:hover:not(:disabled) { color: #1d1d1f; text-decoration: underline; }
 </style>
