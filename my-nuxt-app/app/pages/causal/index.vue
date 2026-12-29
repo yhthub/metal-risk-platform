@@ -272,4 +272,192 @@ button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible 
   .mobile-preview { display:flex; width:100%; justify-content:space-between; padding:12px 15px; background:#eef6f2; color:#315e60; border:0; border-top:1px solid #dae8e3; font-size:13px; }
 }
 @media(max-width:359px) { .search-button { gap:3px; padding:4px 7px; }.elements button { padding:5px 6px; }.graph-head { gap:4px; }.switch button { padding:4px 5px; } }
+
+/* ==========================================================================
+   Apple Porcelain × Gemini Unified Atlas Overrides (Causal Knowledge Graph)
+   ========================================================================== */
+.causal-layout {
+  background: var(--surface-canvas, #f5f5f7);
+  color: #1d1d1f;
+  font-family: var(--font-sans);
+}
+
+.main-content {
+  background:
+    radial-gradient(ellipse 64% 420px at 88% 0%, rgba(66, 133, 244, 0.065) 0%, transparent 72%),
+    radial-gradient(ellipse 52% 360px at 14% 4%, rgba(139, 92, 246, 0.045) 0%, transparent 72%),
+    #f5f5f7;
+}
+
+.crumb {
+  min-height: 58px;
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.068);
+  color: #1d1d1f;
+}
+
+.crumb a {
+  color: #6e6e73;
+  font-weight: 550;
+  transition: color 0.18s ease;
+}
+
+.crumb a:hover {
+  color: #0071e3;
+}
+
+.intro h1,
+.graph-head h2 {
+  font-family: var(--font-display);
+  color: #1d1d1f;
+  font-weight: 700;
+  letter-spacing: -0.028em;
+}
+
+.intro p {
+  color: #6e6e73;
+}
+
+button:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline: 2px solid #0071e3;
+  outline-offset: 3px;
+}
+
+.search-button {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: #1d1d1f;
+  font-weight: 550;
+  padding: 9px 18px;
+  border-radius: 999px;
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, color 0.2s ease;
+}
+
+.search-button:hover {
+  background: #ffffff;
+  border-color: rgba(0, 113, 227, 0.3);
+  color: #0071e3;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -8px rgba(0, 113, 227, 0.2);
+}
+
+.elements {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.075);
+  padding: 8px 0 14px;
+  gap: 6px 8px;
+}
+
+.elements button {
+  border-radius: 999px;
+  font-weight: 550;
+  color: #424245;
+  padding: 8px 14px;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.elements button:hover {
+  background: rgba(15, 23, 42, 0.05);
+  color: #1d1d1f;
+}
+
+.element-symbol {
+  color: #86868b;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.elements button[aria-pressed=true] {
+  background: linear-gradient(115deg, #0071e3 0%, #5e5ce6 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px -4px rgba(0, 113, 227, 0.36);
+}
+
+.elements button[aria-pressed=true] .element-symbol {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.elements .joint-tab {
+  background: rgba(94, 92, 230, 0.09);
+  color: #5e5ce6;
+}
+
+.browse-context {
+  color: #6e6e73;
+}
+
+.person select {
+  color: #1d1d1f;
+}
+
+.jump-links button,
+.clear {
+  color: #0071e3;
+  font-weight: 550;
+}
+
+.graph-column {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  border-radius: 24px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 14px 36px -14px rgba(15, 23, 42, 0.075),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+.switch {
+  background: rgba(15, 23, 42, 0.05);
+  padding: 3px;
+  border-radius: 999px;
+}
+
+.switch button {
+  color: #6e6e73;
+  font-weight: 550;
+  border-radius: 999px;
+  padding: 5px 12px;
+}
+
+.switch button:hover {
+  background: transparent;
+  color: #1d1d1f;
+}
+
+.switch button[aria-pressed=true] {
+  background: #ffffff;
+  color: #1d1d1f;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.list-view h3 {
+  color: #6e6e73;
+}
+
+.list-view button,
+.search-results button {
+  color: #1d1d1f;
+  border-bottom-color: rgba(15, 23, 42, 0.06);
+}
+
+.list-view button[aria-pressed=true],
+.list-view button:hover,
+.search-results button:hover {
+  background: rgba(0, 113, 227, 0.07);
+  border-radius: 12px;
+}
+
+.continue-row {
+  background: linear-gradient(90deg, rgba(0, 113, 227, 0.06) 0%, rgba(94, 92, 230, 0.04) 100%);
+  border-top: 1px solid rgba(0, 113, 227, 0.12);
+}
+
+.continue-row a {
+  color: #0071e3;
+}
 </style>

@@ -1,671 +1,1688 @@
 <template>
-  <div class="research-system-home">
-    <header :class="['system-nav', { 'nav-scrolled': isScrolled }]">
-      <div class="nav-wrapper">
-        <div class="nav-left">
-          <div class="logo-mark">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+  <div class="apple-landing">
+    <HeroAuroraCanvas />
+
+    <!-- 1. Apple Liquid Glass 顶部导航栏 -->
+    <header class="glass-header">
+      <div class="header-inner">
+        <button type="button" class="brand-trigger" @click="scrollToSection('top')">
+          <span class="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2.5L3 7l9 4.5L21 7l-9-4.5z" />
+              <path d="M3 16.5L12 21l9-4.5" />
+              <path d="M3 11.75L12 16.25l9-4.5" />
             </svg>
-          </div>
-          <span class="logo-text" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }}</span><span class="logo-text-mobile" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }}</span>
-        </div>
-        
-        <nav class="nav-menu" aria-label="主要功能">
-          <div class="nav-item">
-            <NuxtLink to="/datainput">数据接入</NuxtLink>
-            <div class="dropdown">
-              <NuxtLink to="/datainput">单人录入与群体导入</NuxtLink>
-              <NuxtLink to="/data-cleaning">数据清洗与格式转换</NuxtLink>
-            </div>
-          </div>
-          <div class="nav-item">
-            <NuxtLink to="/risk?mode=individual">风险分析</NuxtLink>
-            <div class="dropdown">
-              <NuxtLink to="/risk?mode=individual">单人风险分析</NuxtLink>
-              <NuxtLink to="/risk?mode=batch">群体风险分析</NuxtLink>
-            </div>
-          </div>
-          <div class="nav-item">
-            <NuxtLink to="/plan">方案推荐</NuxtLink>
-          </div>
-          <div class="nav-item">
-            <NuxtLink to="/agent">知识服务</NuxtLink>
-            <div class="dropdown">
-              <NuxtLink to="/agent">医学知识问答</NuxtLink>
-              <NuxtLink to="/causal">因果知识推理</NuxtLink>
-            </div>
-          </div>
+          </span>
+          <span class="brand-copy">
+            <span class="brand-name">{{ PRODUCT_SHORT_NAME }}</span>
+            <span class="brand-tag">职业金属复合暴露循证平台</span>
+          </span>
+        </button>
+
+        <nav class="header-nav" aria-label="首页锚点导航">
+          <a href="#capabilities" @click.prevent="scrollToSection('capabilities')">核心工作台</a>
+          <a href="#experience-guide" @click.prevent="scrollToSection('experience-guide')">验证路径</a>
+          <a href="#experience-note" @click.prevent="scrollToSection('experience-note')">方法学边界</a>
         </nav>
-        
-        <div class="nav-right">
-          <a class="btn-outline" href="#experience-guide">体验指南</a>
-          <button class="btn-primary" @click="goToWorkspace">进入工作台</button>
+
+        <div class="header-actions">
+          <button type="button" class="nav-link-btn" @click="goToAgent">医学知识问答</button>
+          <button type="button" class="nav-cta-btn" @click="goToSystem">
+            <span>进入工作台</span>
+            <el-icon aria-hidden="true"><ArrowRight /></el-icon>
+          </button>
         </div>
       </div>
     </header>
 
-    <div class="data-space-bg">
-      <div class="particle p-pb">Pb</div>
-      <div class="particle p-hg">Hg</div>
-      <div class="particle p-cr">Cr</div>
-      <div class="particle p-cd">Cd</div>
-      <div class="particle p-as">As</div>
-      <div class="particle p-ni">Ni</div>
-      <div class="particle p-zn">Zn</div>
-      <div class="particle p-cu">Cu</div>
-      <div class="particle p-mn">Mn</div>
-      <div class="particle p-v">V</div>
-    </div>
+    <!-- 2. Apple × Gemini Keynote Hero -->
+    <main id="top" ref="heroRootRef" class="landing-main">
+      <section class="hero-stage">
+        <div class="hero-pill js-hero-reveal">
+          <svg class="gemini-spark" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 1.5C10.6 6.2 13.8 9.4 18.5 10C13.8 10.6 10.6 13.8 10 18.5C9.4 13.8 6.2 10.6 1.5 10C6.2 9.4 9.4 6.2 10 1.5Z" fill="url(#sparkGrad)" />
+            <defs>
+              <linearGradient id="sparkGrad" x1="1.5" y1="1.5" x2="18.5" y2="18.5" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0071E3" />
+                <stop offset="0.55" stop-color="#6366F1" />
+                <stop offset="1" stop-color="#06B6D4" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <span>NHANES 2017–2018 建模底座</span>
+          <span class="pill-sep" aria-hidden="true">·</span>
+          <span>11 项职业金属暴露与四阶循证闭环</span>
+        </div>
 
-    <main class="content-wrapper">
-      <section class="hero-section animate-on-scroll">
-        <h1 class="title" :aria-label="PRODUCT_NAME">
-          <span class="title-dark">面向职业金属复合暴露的</span><br />
-          <span class="title-blue">智能干预推荐与决策支持系统</span>
+        <h1 class="hero-headline js-hero-reveal">
+          <span class="headline-base">{{ heroTitleLines[0] }}</span>
+          <span class="headline-spectrum">{{ heroTitleLines[1] }}</span>
         </h1>
-        <p class="subtitle">
-          连接数据接入、风险分析、医学知识与干预方案，让职业金属暴露相关信息更易理解。<br/>从单人指标到群体数据，探索有依据的健康管理与决策支持。
+
+        <p class="hero-lead js-hero-reveal">
+          围绕重金属与环境复合暴露，将档案口径核验、智能表格清洗、12 项健康结局条件估计、职业暴露因果图谱与分级干预方案融为一体，带来边界清晰、证据可溯的临床决策支持体验。
         </p>
-        <div class="core-mission-badge">
-          <el-icon><Monitor /></el-icon>
-          构建“暴露—生物标志物—疾病—干预”全链条智能决策体系
+
+        <div class="hero-actions js-hero-reveal">
+          <button type="button" class="btn-apple-primary" @click="goToSystem">
+            <span>开始评估与决策</span>
+            <el-icon aria-hidden="true"><ArrowRight /></el-icon>
+          </button>
+          <button type="button" class="btn-apple-glass" @click="goToCausal">
+            <span>探索因果证据图谱</span>
+          </button>
+          <button type="button" class="btn-apple-link" @click="scrollToSection('experience-guide')">
+            <span>四步验证路线</span>
+          </button>
+        </div>
+
+        <!-- 四阶悬浮流程 Dock -->
+        <div class="workflow-dock js-hero-reveal" role="navigation" aria-label="系统四阶核心工作流">
+          <button type="button" class="dock-item" @click="goToSystem">
+            <span class="dock-num">1</span>
+            <span class="dock-body">
+              <span class="dock-head"><strong>暴露档案与清洗</strong><span class="dock-chip">数据治理</span></span>
+              <span class="dock-desc">单人 10 项口径核验与批量表格映射</span>
+            </span>
+          </button>
+
+          <button type="button" class="dock-item" @click="navigateTo('/risk')">
+            <span class="dock-num">2</span>
+            <span class="dock-body">
+              <span class="dock-head"><strong>12 项结局条件估计</strong><span class="dock-chip">模型推演</span></span>
+              <span class="dock-desc">SHAP 归因、剂量响应与队列预警</span>
+            </span>
+          </button>
+
+          <button type="button" class="dock-item" @click="goToCausal">
+            <span class="dock-num">3</span>
+            <span class="dock-body">
+              <span class="dock-head"><strong>四层因果知识图谱</strong><span class="dock-chip">循证溯源</span></span>
+              <span class="dock-desc">暴露源 → 标志物 → 机制 → 临床结局</span>
+            </span>
+          </button>
+
+          <button type="button" class="dock-item" @click="goToPlan">
+            <span class="dock-num">4</span>
+            <span class="dock-body">
+              <span class="dock-head"><strong>分级干预与问答</strong><span class="dock-chip">行动闭环</span></span>
+              <span class="dock-desc">工程防护清单与循证医学文献检索</span>
+            </span>
+          </button>
         </div>
       </section>
 
-      <div class="system-loop-declaration animate-on-scroll">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-        数据接入 — 数据分析 — 风险分析 — 方案推荐
-      </div>
-
-      <div class="particle-wave-container animate-on-scroll">
-        <svg class="data-wave" viewBox="0 0 1000 150" preserveAspectRatio="none">
-          <circle 
-            v-for="(dot, index) in waveDots" 
-            :key="index" 
-            :cx="dot.x" 
-            :cy="dot.y" 
-            :r="dot.r" 
-            class="wave-dot"
-            :style="{ animationDelay: `${dot.delay}s` }"
-          />
-        </svg>
-      </div>
-
-      <section id="capabilities" ref="capabilities" class="capability-blocks showcase-list" aria-label="功能概览">
-        <div class="showcase-card animate-on-scroll">
-          <div class="media-container interactive-card"
-               @mousemove="(e) => handleMouseMove(e, 0)"
-               @mouseleave="handleMouseLeave(0)">
-            <div class="mock-ui-clean float-anim">
-              <div class="alert-badge pulse-red">
-                <el-icon><Warning /></el-icon> 展示示意
-              </div>
-              <div class="data-row interactive-row">
-                <span class="label-text">Target: <strong>Pb</strong></span>
-                <span class="danger-text">1.24 μg/L &uarr;</span>
-              </div>
-              <div class="data-row interactive-row">
-                <span class="label-text">Target: <strong>Cd</strong></span>
-                <span class="warning-text">0.89 μg/L &uarr;</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="text-content">
-            <h4>从单人到群体的风险分析</h4>
-            <p>录入个人信息或导入群体数据，查看健康指标估计、群体分布和相对排序。结合输入质量与结果说明，理解不同对象的指标特征。</p>
-          </div>
+      <!-- 3. Apple Bento 核心工作台标本展示区 -->
+      <section id="capabilities" class="bento-section apple-scroll-reveal">
+        <div class="section-intro">
+          <span class="section-pill">核心工作台矩阵</span>
+          <h2>严谨口径、透明推演与可追溯证据链</h2>
+          <p>每个视图均源自系统真实运行的分析模块，拒绝脱离样本类型与测量单位的笼统推断。</p>
         </div>
 
-        <div class="showcase-card animate-on-scroll">
-          <div class="media-container interactive-card flex-col-card"
-               @mousemove="(e) => handleMouseMove(e, 1)"
-               @mouseleave="handleMouseLeave(1)">
-            <div class="chart-header-dark">
-              <span class="chart-title">模型响应曲线 · 展示示意</span>
-              <div class="chart-legend">
-                <span class="legend-item"><i style="background: #3B82F6"></i> 模型预测</span>
-                <span class="legend-item"><i style="background: #A855F7"></i> 观测基线</span>
+        <div class="bento-grid">
+          <!-- Bento 1：可交互实时暴露标本 -->
+          <article class="bento-card" @click="goToSystem">
+            <div class="bento-stage">
+              <div class="stage-bar">
+                <span class="stage-title">样本口径核验</span>
+                <span class="stage-status is-safe">已匹配参考界值</span>
+              </div>
+
+              <div class="metal-switcher" role="group" aria-label="切换预览金属指标" @click.stop>
+                <button
+                  v-for="item in previewBiomarkers"
+                  :key="item.symbol"
+                  type="button"
+                  class="metal-pill"
+                  :class="{ 'is-selected': activeMetalSymbol === item.symbol }"
+                  :aria-pressed="activeMetalSymbol === item.symbol"
+                  @click="activeMetalSymbol = item.symbol"
+                >
+                  <span>{{ item.symbol }}</span>
+                  <small>{{ item.shortName }}</small>
+                </button>
+              </div>
+
+              <div class="biomarker-spotlight">
+                <div class="spotlight-top">
+                  <div>
+                    <strong class="spotlight-name">{{ activeBiomarker.label }}</strong>
+                    <span class="spotlight-sample">{{ activeBiomarker.sample }}</span>
+                  </div>
+                  <div class="spotlight-reading">
+                    <span class="reading-num">{{ activeBiomarker.value }}</span>
+                    <span class="reading-unit">{{ activeBiomarker.unit }}</span>
+                  </div>
+                </div>
+
+                <div class="gauge-rail">
+                  <div
+                    class="gauge-fill"
+                    :class="activeBiomarker.tone"
+                    :style="{ width: activeBiomarker.fillPct + '%' }"
+                  />
+                  <span class="gauge-ref" style="left: 65%" title="参考界值 100%" />
+                </div>
+
+                <div class="spotlight-meta">
+                  <span>{{ activeBiomarker.refNote }}</span>
+                  <span class="ratio-chip" :class="activeBiomarker.tone">{{ activeBiomarker.ratio }}</span>
+                </div>
+              </div>
+
+              <div class="stage-foot">
+                <span>缺失值严格保留为空，不作填零</span>
+                <strong>5 / 10 项可比对</strong>
               </div>
             </div>
-            <div class="chart-body">
-              <svg class="line-chart" viewBox="0 0 400 200" overflow="visible">
-                <defs>
-                  <linearGradient id="areaBlue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.15" />
-                    <stop offset="100%" stop-color="#3B82F6" stop-opacity="0" />
-                  </linearGradient>
-                </defs>
-                <line x1="40" y1="20" x2="40" y2="170" stroke="#E5E7EB" stroke-width="1.5"/>
-                <line x1="40" y1="170" x2="380" y2="170" stroke="#E5E7EB" stroke-width="1.5"/>
-                <path class="anim-dash" d="M40,150 Q120,130 200,90 T380,50" fill="none" stroke="#A855F7" stroke-width="3" stroke-linecap="round"/>
-                <path class="anim-dash-solid" d="M40,160 Q130,160 210,70 T380,30" fill="none" stroke="#3B82F6" stroke-width="3" stroke-linecap="round"/>
-                <path class="anim-fade-in" d="M40,170 L40,160 Q130,160 210,70 T380,30 L380,170 Z" fill="url(#areaBlue)"/>
-              </svg>
-            </div>
-          </div>
-          <div class="text-content">
-            <h4>清晰的数据整理与模型解释</h4>
-            <p>通过字段映射、清洗预览和格式转换整理原始表格；分析后查看模型贡献与输入响应，让数据处理过程和结果依据更透明。</p>
-          </div>
-        </div>
 
-        <div class="showcase-card animate-on-scroll">
-          <div class="media-container interactive-card causal-grid"
-               @mousemove="(e) => handleMouseMove(e, 2)"
-               @mouseleave="handleMouseLeave(2)">
-            <div class="causal-header">
-              <span class="title">暴露与干预知识关联 · 展示示意</span>
+            <div class="bento-copy">
+              <div class="copy-head">
+                <h3>暴露档案与多维分析</h3>
+                <span class="enter-cue">数据接入 <el-icon aria-hidden="true"><ArrowRight /></el-icon></span>
+              </div>
+              <p>支持单人暴露档案录入与参考值核对、群体 CSV/Excel 批量导入、字段自动映射及相关性、分位数、PCA 和分布图联动。</p>
             </div>
-            <div class="causal-layer-labels">
-              <span>暴露层</span><span>分子层</span><span>疾病层</span><span>干预层</span>
+          </article>
+
+          <!-- Bento 2：条件估计与剂量响应曲面 -->
+          <article class="bento-card" @click="navigateTo('/risk')">
+            <div class="bento-stage">
+              <div class="stage-bar">
+                <span class="stage-title">剂量响应与局部归因</span>
+                <span class="stage-status is-model">NHANES v5</span>
+              </div>
+
+              <div class="curve-card">
+                <div class="curve-head">
+                  <div>
+                    <strong>全血铅 (Pb) 条件敏感性曲线</strong>
+                    <small>固定协变量 · 收缩压条件估计</small>
+                  </div>
+                  <span class="delta-pill">ΔSBP +4.8 mmHg</span>
+                </div>
+
+                <svg class="response-svg" viewBox="0 0 320 136" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="appleBandGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#0071E3" stop-opacity="0.18" />
+                      <stop offset="100%" stop-color="#5E5CE6" stop-opacity="0.02" />
+                    </linearGradient>
+                    <linearGradient id="appleCurveGrad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#0891B2" />
+                      <stop offset="52%" stop-color="#0071E3" />
+                      <stop offset="100%" stop-color="#7C5CFF" />
+                    </linearGradient>
+                  </defs>
+
+                  <line x1="20" y1="20" x2="300" y2="20" class="svg-grid" />
+                  <line x1="20" y1="54" x2="300" y2="54" class="svg-grid" />
+                  <line x1="20" y1="88" x2="300" y2="88" class="svg-grid" />
+                  <line x1="20" y1="104" x2="300" y2="104" class="svg-axis" />
+
+                  <path
+                    d="M 24 90 C 88 86, 144 64, 206 44 C 246 31, 274 22, 296 14 L 296 40 C 274 47, 246 56, 206 68 C 144 84, 88 100, 24 103 Z"
+                    fill="url(#appleBandGrad)"
+                  />
+                  <path
+                    d="M 24 96 C 88 92, 144 74, 206 56 C 246 44, 274 35, 296 27"
+                    fill="none"
+                    stroke="url(#appleCurveGrad)"
+                    stroke-width="2.75"
+                    stroke-linecap="round"
+                  />
+
+                  <line x1="206" y1="14" x2="206" y2="104" class="svg-guide" />
+                  <circle cx="206" cy="56" r="9" class="svg-pulse" />
+                  <circle cx="206" cy="56" r="4" class="svg-dot" />
+
+                  <text x="24" y="128" class="svg-tick">10 μg/L</text>
+                  <text x="206" y="128" text-anchor="middle" class="svg-tick is-active">当前 42 μg/L</text>
+                  <text x="296" y="128" text-anchor="end" class="svg-tick">80 μg/L</text>
+                </svg>
+              </div>
+
+              <div class="stage-foot">
+                <span>Pb × Cd 联合响应与 SHAP 归因</span>
+                <strong>12 项生理结局</strong>
+              </div>
             </div>
-            <div class="causal-graph-area">
-              <svg class="graph-edges" viewBox="0 0 100 100" preserveAspectRatio="none">
-                <defs>
-                  <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
-                    <polygon points="0 0, 8 4, 0 8" fill="#3B82F6" />
-                  </marker>
-                </defs>
-                <path d="M 12.5 30 C 25 30, 25 70, 37.5 70" stroke="#E5E7EB" stroke-width="1.5" fill="none" />
-                <path d="M 37.5 70 C 50 70, 50 50, 62.5 50" stroke="#E5E7EB" stroke-width="1.5" fill="none" />
-                <path d="M 12.5 70 C 25 70, 25 30, 37.5 30" stroke="#3B82F6" stroke-width="3" fill="none" class="flow-path-anim"/>
-                <path d="M 37.5 30 C 50 30, 50 50, 62.5 50" stroke="#3B82F6" stroke-width="3" fill="none" class="flow-path-anim" style="animation-delay: 0.5s"/>
-                <path d="M 62.5 50 L 87.5 50" stroke="#3B82F6" stroke-width="3" fill="none" marker-end="url(#arrowBlue)" class="flow-path-anim" style="animation-delay: 1s"/>
-              </svg>
-              <div class="mock-node-rect node-inactive" style="left: 12.5%; top: 30%;">Pb</div>
-              <div class="mock-node-rect node-active" style="left: 12.5%; top: 70%;">Hg</div>
-              <div class="mock-node-rect node-active" style="left: 37.5%; top: 30%;">BM-1</div>
-              <div class="mock-node-rect node-inactive" style="left: 37.5%; top: 70%;">BM-2</div>
-              <div class="mock-node-rect node-active" style="left: 62.5%; top: 50%;">靶器官</div>
-              <div class="mock-node-rect node-action" style="left: 87.5%; top: 50%;">推荐方案</div>
+
+            <div class="bento-copy">
+              <div class="copy-head">
+                <h3>条件估计与队列相对预警</h3>
+                <span class="enter-cue">风险分析 <el-icon aria-hidden="true"><ArrowRight /></el-icon></span>
+              </div>
+              <p>基于已部署模型计算 12 项健康指标条件估计，提供 SHAP 局部贡献、铅输入敏感性、铅镉联合响应及全文件相对预警排序。</p>
             </div>
-          </div>
-          <div class="text-content">
-            <h4>医学知识问答与干预方案推荐</h4>
-            <p>查阅职业暴露与健康相关的医学资料，了解暴露因素之间的关联。进入方案推荐后，可按预防层级查看干预措施、随访安排和方案报告。</p>
-          </div>
+          </article>
+
+          <!-- Bento 3：动态流光因果知识图谱 -->
+          <article class="bento-card" @click="goToCausal">
+            <div class="bento-stage">
+              <div class="stage-bar">
+                <span class="stage-title">四层循证通路</span>
+                <span class="stage-status is-evidence">PMID / 指南可溯</span>
+              </div>
+
+              <div class="dag-stage">
+                <svg class="dag-wires" viewBox="0 0 320 144" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M 88 42 C 120 42, 122 48, 152 48" class="wire-base" />
+                  <path d="M 88 42 C 120 42, 122 100, 152 100" class="wire-base" />
+                  <path d="M 88 104 C 120 104, 122 100, 152 100" class="wire-base" />
+                  <path d="M 218 48 C 236 48, 238 42, 254 42" class="wire-base" />
+                  <path d="M 218 100 C 236 100, 238 104, 254 104" class="wire-base" />
+
+                  <path d="M 88 42 C 120 42, 122 48, 152 48" class="wire-flow" />
+                  <path d="M 88 104 C 120 104, 122 100, 152 100" class="wire-flow wire-delay" />
+                  <path d="M 218 48 C 236 48, 238 42, 254 42" class="wire-flow" />
+                  <path d="M 218 100 C 236 100, 238 104, 254 104" class="wire-flow wire-delay" />
+                </svg>
+
+                <div class="dag-cols">
+                  <div class="dag-col">
+                    <span class="dag-label">暴露标志物</span>
+                    <div class="dag-node is-source">
+                      <strong>血铅 Pb</strong>
+                      <small>蓄电池 / 熔炼</small>
+                    </div>
+                    <div class="dag-node is-source">
+                      <strong>血镉 Cd</strong>
+                      <small>电镀 / 焊接</small>
+                    </div>
+                  </div>
+                  <div class="dag-col">
+                    <span class="dag-label">毒理机制</span>
+                    <div class="dag-node is-mech">
+                      <strong>ROS 应激</strong>
+                      <small>NO 活性下降</small>
+                    </div>
+                    <div class="dag-node is-mech">
+                      <strong>肾小管损伤</strong>
+                      <small>MT 蛋白饱和</small>
+                    </div>
+                  </div>
+                  <div class="dag-col">
+                    <span class="dag-label">结局与防护</span>
+                    <div class="dag-node is-target">
+                      <strong>SBP / DBP</strong>
+                      <small>排风 + 复查</small>
+                    </div>
+                    <div class="dag-node is-target">
+                      <strong>肾功 eGFR</strong>
+                      <small>轮岗 + 监测</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="stage-foot">
+                <span>覆盖 Pb、Cd、Hg 等 11 项因子</span>
+                <strong>原文一键核查</strong>
+              </div>
+            </div>
+
+            <div class="bento-copy">
+              <div class="copy-head">
+                <h3>职业暴露因果知识图谱</h3>
+                <span class="enter-cue">因果图谱 <el-icon aria-hidden="true"><ArrowRight /></el-icon></span>
+              </div>
+              <p>覆盖 11 种金属与环境因子的暴露来源、生物标志物、毒理机制、健康结局与防护控制链路，直接衔接分级干预方案与问答。</p>
+            </div>
+          </article>
         </div>
       </section>
 
-      <section id="experience-guide" ref="experienceGuide" class="experience-guide" data-workflow-art aria-labelledby="experience-guide-title">
-        <div class="guide-heading"><span>快速开始</span><h2 id="experience-guide-title">选择适合你的体验方式</h2></div>
-        <div class="guide-options">
-          <NuxtLink to="/datainput" class="guide-card guide-analysis">
-            <img class="guide-art" :src="exposureIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
-            <strong>01 · 体验数据分析</strong>
-            <span>载入公开案例，查看单人或群体的数据与分析结果。</span>
-            <b>进入数据接入 →</b>
-          </NuxtLink>
-          <NuxtLink to="/data-cleaning" class="guide-card guide-cleaning">
-            <img class="guide-art" :src="cleaningIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
-            <strong>02 · 整理一份表格</strong>
-            <span>用合成案例体验清洗预览，并下载规范 CSV 文件。</span>
-            <b>体验数据清洗 →</b>
-          </NuxtLink>
-          <NuxtLink to="/agent" class="guide-card guide-medicine">
-            <img class="guide-art" :src="evidenceIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
-            <strong>03 · 查询医学知识</strong>
-            <span>直接提出问题，阅读回答及其引用的资料。</span>
-            <b>开始知识问答 →</b>
-          </NuxtLink>
+      <!-- 4. 四步体验路径 -->
+      <section id="experience-guide" class="guide-section apple-scroll-reveal">
+        <div class="section-intro">
+          <span class="section-pill">推荐体验路线</span>
+          <h2>四步走通公开样本决策闭环</h2>
+          <p>无需准备本地文件，使用内置合成档案与 NHANES 2017–2018 公开成人体检样本即可完成端到端体验。</p>
         </div>
-        <p id="experience-note" class="guide-note">公开体验请使用公开或合成示例。分析与方案仅供研究参考，不能替代专业诊疗。</p>
+
+        <div class="guide-grid">
+          <article
+            v-for="item in experienceGuides"
+            :key="item.num"
+            class="guide-card"
+            @click="item.action()"
+          >
+            <div class="guide-top">
+              <div class="guide-art-wrap">
+                <img :src="item.illustration" alt="" class="guide-art" loading="lazy" />
+              </div>
+              <span class="guide-num">{{ item.num }}</span>
+            </div>
+            <h3>{{ item.title }}</h3>
+            <p>{{ item.desc }}</p>
+            <button type="button" class="guide-cta" @click.stop="item.action()">
+              <span>{{ item.cta }}</span>
+              <el-icon aria-hidden="true"><ArrowRight /></el-icon>
+            </button>
+          </article>
+        </div>
+
+        <!-- 方法学边界声明 -->
+        <div id="experience-note" class="boundary-card" role="note" aria-label="公开数据体验与系统边界说明">
+          <div class="boundary-label">
+            <span class="boundary-dot" aria-hidden="true" />
+            <span>方法学与临床边界说明</span>
+          </div>
+          <p>
+            单人示例采用显式标记的合成参考档案；群体演示采用 NHANES 2017–2018 公开成人体检子样本。所有模型输出均为横断面健康指标条件估计与队列内相对排序，仅供职业卫生科研与风险筛查辅助参考，不替代临床诊断、职业病鉴定或现场工程合规裁定。
+          </p>
+        </div>
       </section>
     </main>
 
-    <footer class="system-footer">
-      <div class="footer-wrapper">
-        <div class="footer-content">
-          <div class="footer-brand">
-            <div class="footer-logo">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-              </svg>
-              {{ PRODUCT_SHORT_NAME }}
-            </div>
-            <p class="brand-slogan">负责任地构建健康数据网络，为职业环境筑起科学防线。</p>
-          </div>
-          
-          <div class="footer-links-grid">
-            <div class="link-column">
-              <h4>数据准备</h4>
-              <NuxtLink to="/datainput">数据接入</NuxtLink>
-              <NuxtLink to="/data-cleaning">数据清洗与格式转换</NuxtLink>
-            </div>
-            <div class="link-column">
-              <h4>分析与方案</h4>
-              <NuxtLink to="/risk?mode=individual">单人风险分析</NuxtLink>
-              <NuxtLink to="/risk?mode=batch">群体风险分析</NuxtLink>
-              <NuxtLink to="/plan">方案推荐</NuxtLink>
-            </div>
-            <div class="link-column">
-              <h4>知识服务</h4>
-              <NuxtLink to="/causal">因果知识推理</NuxtLink>
-              <NuxtLink to="/agent">医学知识问答</NuxtLink>
-            </div>
-            <div class="link-column">
-              <h4>使用帮助</h4>
-              <a href="#capabilities">功能概览</a>
-              <a href="#experience-guide">体验指南</a>
-              <a href="#experience-note">使用说明</a>
-            </div>
-          </div>
+    <!-- 5. Apple 极简页脚 -->
+    <footer class="apple-footer">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <span class="footer-title">{{ PRODUCT_NAME }}</span>
+          <span class="footer-copy">© 2026 Occupational Metal Co-Exposure Decision Support Platform</span>
         </div>
-        <div class="footer-bottom">
-          <div class="bottom-legal">
-            <span>&copy; 2026 Occupational Health AI System. All rights reserved.</span>
-            <div class="legal-links">
-              <a href="#experience-note">体验与数据说明</a>
-            </div>
-          </div>
-        </div>
+        <nav class="footer-nav" aria-label="页脚快捷导航">
+          <a href="#capabilities" @click.prevent="scrollToSection('capabilities')">核心工作台</a>
+          <a href="/data-cleaning" @click.prevent="goToCleaning">数据清洗</a>
+          <a href="/causal" @click.prevent="goToCausal">因果图谱</a>
+          <a href="/plan" @click.prevent="goToPlan">干预方案</a>
+          <a href="/agent" @click.prevent="goToAgent">医学知识问答</a>
+        </nav>
       </div>
     </footer>
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { Warning, Monitor } from '@element-plus/icons-vue'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { gsap } from 'gsap'
+import { ArrowRight } from '@element-plus/icons-vue'
 import { PRODUCT_NAME, PRODUCT_SHORT_NAME } from '~/utils/product'
-import exposureIllustration from '~/assets/illustrations/workflow/exposure-analysis.svg?no-inline'
-import cleaningIllustration from '~/assets/illustrations/workflow/table-cleaning.svg?no-inline'
-import evidenceIllustration from '~/assets/illustrations/workflow/medical-evidence.svg?no-inline'
+import workflowCleaning from '~/assets/illustrations/workflow/table-cleaning.svg'
+import workflowRisk from '~/assets/illustrations/workflow/risk-assessment.svg'
+import workflowSource from '~/assets/illustrations/workflow/source-index.svg'
+import workflowFollowUp from '~/assets/illustrations/workflow/follow-up.svg'
 
-useHead({ title: PRODUCT_NAME })
+useHead({
+  title: PRODUCT_NAME,
+})
 
-const isScrolled = ref(false)
-const waveDots = ref([])
-const experienceGuide = ref(null)
-const capabilities = ref(null)
+const heroTitleLines = ['面向职业金属复合暴露的', '智能干预推荐与决策支持系统']
+const heroRootRef = ref<HTMLElement | null>(null)
+let gsapCtx: gsap.Context | null = null
 
-// ✨ 跳转到数据录入控制台
-const goToWorkspace = async () => {
-  await navigateTo('/datainput')
-}
+const previewBiomarkers = [
+  {
+    symbol: 'Pb',
+    shortName: '血铅',
+    label: '全血铅 · Pb',
+    sample: '全血样本 · Whole Blood',
+    value: '42.0',
+    unit: 'μg/L',
+    ratio: '120% 参考值',
+    fillPct: 78,
+    tone: 'is-elevated',
+    refNote: 'CDC / CSTE 成人参考界值：35.0 μg/L',
+  },
+  {
+    symbol: 'Cd',
+    shortName: '血镉',
+    label: '全血镉 · Cd',
+    sample: '全血样本 · Whole Blood',
+    value: '3.20',
+    unit: 'μg/L',
+    ratio: '64% 参考值',
+    fillPct: 44,
+    tone: 'is-normal',
+    refNote: 'OSHA 职业血镉参考界值：5.0 μg/L',
+  },
+  {
+    symbol: 'As',
+    shortName: '尿砷',
+    label: '尿形态砷 · As',
+    sample: '随机尿 · Speciated',
+    value: '28.0',
+    unit: 'μg/L',
+    ratio: '80% 参考值',
+    fillPct: 56,
+    tone: 'is-moderate',
+    refNote: 'Mayo 毒性形态砷参考：< 35.0 μg/L',
+  },
+] as const
 
-const handleScroll = () => {
-  isScrolled.value = window.scrollY > 20
-}
+const activeMetalSymbol = ref<'Pb' | 'Cd' | 'As'>('Pb')
+const activeBiomarker = computed(
+  () => previewBiomarkers.find(item => item.symbol === activeMetalSymbol.value) ?? previewBiomarkers[0]
+)
 
-const handleMouseMove = (e, index) => {
-  const cards = document.querySelectorAll('.interactive-card')
-  if (!cards[index]) return
-  const card = cards[index]
-  const rect = card.getBoundingClientRect()
-  const x = e.clientX - rect.left
-  const y = e.clientY - rect.top
-  const glowColor = 'rgba(59, 130, 246, 0.06)'
-  card.style.setProperty('--mouse-x', `${x}px`)
-  card.style.setProperty('--mouse-y', `${y}px`)
-  card.style.setProperty('--glow-color', glowColor)
-  const centerX = rect.width / 2
-  const centerY = rect.height / 2
-  const rotateX = ((y - centerY) / centerY) * -2
-  const rotateY = ((x - centerX) / centerX) * 2
-  card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-2px)`
-}
+const goToSystem = () => navigateTo('/datainput')
+const goToAgent = () => navigateTo('/agent')
+const goToCleaning = () => navigateTo('/data-cleaning')
+const goToCausal = () => navigateTo('/causal')
+const goToPlan = () => navigateTo('/plan')
 
-const handleMouseLeave = (index) => {
-  const cards = document.querySelectorAll('.interactive-card')
-  if (cards[index]) {
-    cards[index].style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg) translateY(0)'
-  }
-}
+const experienceGuides = [
+  {
+    num: '01',
+    title: '录入或体验公开样本',
+    desc: '在数据输入页一键填入合成示例或体验 NHANES 公开样本，也可先前往数据清洗页规范原始表格。',
+    cta: '前往数据输入',
+    illustration: workflowCleaning,
+    action: goToSystem,
+  },
+  {
+    num: '02',
+    title: '运行风险条件估计',
+    desc: '支持单人 12 项生理结局估计与 20 人公开队列全文件评估，直观查看相对预警排序与归因图表。',
+    cta: '前往风险分析',
+    illustration: workflowRisk,
+    action: () => navigateTo('/risk'),
+  },
+  {
+    num: '03',
+    title: '核查因果证据链路',
+    desc: '按金属或结局浏览四层因果知识图谱，追溯研究类型、统计指标、原文定位与现场核查要点。',
+    cta: '前往因果图谱',
+    illustration: workflowSource,
+    action: goToCausal,
+  },
+  {
+    num: '04',
+    title: '制定干预与循证问答',
+    desc: '衔接岗位防护、监测随访与交接清单，或在医学知识问答中围绕铅镉暴露与健康结局深入追问。',
+    cta: '前往干预方案',
+    illustration: workflowFollowUp,
+    action: goToPlan,
+  },
+]
 
-const generateWaveDots = () => {
-  const dots = []
-  for (let i = 0; i < 180; i++) {
-    dots.push({ x: i * (1000/180), y: 75 + Math.sin(i * 0.08) * 35, r: 1.8, delay: (i * 0.015).toFixed(2) })
-  }
-  waveDots.value = dots
+const scrollToSection = (id: string) => {
+  if (typeof document === 'undefined') return
+  const target = document.getElementById(id)
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  target?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
 }
 
 onMounted(() => {
-  window.addEventListener('scroll', handleScroll)
-  generateWaveDots()
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible')
-        observer.unobserve(entry.target) 
-      }
+  if (!heroRootRef.value) return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  gsapCtx = gsap.context(() => {
+    gsap.from('.js-hero-reveal', {
+      y: 22,
+      opacity: 0,
+      duration: 0.78,
+      stagger: 0.085,
+      ease: 'power3.out',
+      clearProps: 'transform,opacity',
     })
-  }, { threshold: 0.15, rootMargin: '0px 0px -20px 0px' })
-  document.querySelectorAll('.animate-on-scroll').forEach(el => observer.observe(el))
-  const section = { '#experience-guide': experienceGuide, '#capabilities': capabilities }[window.location.hash]
-  if (section) {
-    requestAnimationFrame(() => section.value?.scrollIntoView({ block: 'start', behavior: 'instant' }))
-  }
+  }, heroRootRef.value)
 })
 
-onUnmounted(() => window.removeEventListener('scroll', handleScroll))
+onBeforeUnmount(() => {
+  gsapCtx?.revert()
+})
 </script>
 
-<style lang="scss" scoped>
-@use "sass:color"; /* ✨ 解决 Sass 弃用警告 */
-
-$color-primary: #1f77b4;
-$color-bg: #F9FAFB;
-$text-main: #1F2937;
-$color-text-muted: #6B7280;
-$color-border: #E5E7EB;
-
-.research-system-home {
+<style scoped>
+.apple-landing {
+  position: relative;
   min-height: 100vh;
-  background-color: $color-bg;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  overflow-x: hidden; position: relative;
-  -webkit-font-smoothing: antialiased;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f5f7 38%, #f5f5f7 100%);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  overflow-x: clip;
 }
 
-/* ==========================================
-   顶部导航
-   ========================================== */
-.system-nav {
-  position: fixed; top: 0; left: 0;
-  width: 100%; height: 72px;
-  background: #ffffff; border-bottom: 1px solid rgba(0,0,0,0.05);
-  z-index: 100; transition: all 0.3s ease; display: flex; justify-content: center;
-  &.nav-scrolled { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(8px); }
-  
-  .nav-wrapper {
-    width: 100%;
-    max-width: 1200px; padding: 0 24px;
-    display: flex; justify-content: space-between; align-items: center; height: 100%;
-  }
-
-  .nav-left { 
-    display: flex; align-items: center; gap: 12px; 
-    color: $text-main;
-    .logo-mark {
-      width: 28px; height: 28px; color: $color-primary; display: flex; align-items: center;
-    }
-    .logo-text { font-weight: 700; font-size: 1.15rem; }
-  }
-  
-  .nav-menu {
-    display: flex; gap: 32px; height: 100%;
-    .nav-item {
-      position: relative; display: flex; align-items: center; height: 100%;
-      > a {
-        color: $color-text-muted; text-decoration: none; 
-        font-size: 1.05rem; font-weight: 600;
-        transition: color 0.2s;
-        &:hover, &.active { color: $color-primary; }
-      }
-
-      .dropdown {
-        position: absolute;
-        top: 100%; left: 50%;
-        transform: translateX(-50%) translateY(15px);
-        background: #ffffff; border: 1px solid rgba(0,0,0,0.05);
-        border-radius: 12px;
-        box-shadow: 0 10px 30px -5px rgba(0,0,0,0.1);
-        padding: 8px 0; min-width: 170px; opacity: 0; visibility: hidden;
-        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); display: flex; flex-direction: column; z-index: 200;
-        &::before {
-          content: ''; position: absolute; top: -6px; left: 50%;
-          transform: translateX(-50%) rotate(45deg);
-          width: 12px; height: 12px; background: #ffffff;
-          border-left: 1px solid rgba(0,0,0,0.05); border-top: 1px solid rgba(0,0,0,0.05);
-        }
-        a {
-          color: $text-main;
-          padding: 12px 24px; font-size: 0.95rem; text-decoration: none; 
-          font-weight: 500; transition: all 0.2s; &:hover { color: $color-primary; background: #F9FAFB; }
-        }
-      }
-      &:hover .dropdown, &:focus-within .dropdown { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
-    }
-  }
-  
-  .nav-right {
-    display: flex; gap: 12px;
-    button, a.btn-outline { height: 36px; padding: 0 18px; border-radius: 6px; font-size: 0.95rem; cursor: pointer; transition: all 0.2s; font-weight: 600; display: inline-flex; align-items: center; text-decoration: none; }
-    .btn-outline { background: transparent; border: 1px solid $color-border; color: $text-main; &:hover { border-color: $color-text-muted; } }
-    .btn-primary { 
-      background: $color-primary; border: none; color: white; 
-      &:hover { background: color.adjust($color-primary, $lightness: -5%); } /* ✨ 替换为现代语法 */
-    }
-  }
+.apple-landing *,
+.apple-landing *::before,
+.apple-landing *::after {
+  box-sizing: border-box;
 }
 
-/* ==========================================
-   背景：复合动效
-   ========================================== */
-.data-space-bg {
-  position: fixed; top: 0; left: 0;
-  width: 100vw; height: 100vh; pointer-events: none; z-index: 0;
-  .particle { position: absolute; font-weight: 900; opacity: 0.12; user-select: none;
-  will-change: transform, opacity; animation: floatComplex 12s ease-in-out infinite alternate; }
-  .p-pb { top: 12%; left: 15%; font-size: 4rem; color: #d62728; }
-  .p-hg { top: 45%; left: 22%; font-size: 5rem; color: #9467bd; animation-delay: -2s; }
-  .p-cr { top: 82%; left: 12%; font-size: 3.5rem; color: #1f77b4; animation-delay: -4s; }
-  .p-cd { top: 18%; right: 20%; font-size: 4.8rem; color: #ff7f0e; animation-delay: -1s; }
-  .p-as { top: 72%; right: 24%; font-size: 3.8rem; color: #8c564b; animation-delay: -3s; }
-  .p-ni { top: 10%; right: 40%; font-size: 3.2rem; color: #2ca02c; animation-delay: -5s; }
-  .p-zn { top: 60%; left: 8%; font-size: 4.5rem; color: #7f7f7f; animation-delay: -1.5s; }
-  .p-cu { top: 55%; right: 12%; font-size: 4.2rem; color: #bcbd22; }
-  .p-mn { top: 30%; left: 45%; font-size: 3rem; color: #17becf; }
-  .p-v { top: 85%; right: 45%; font-size: 4rem; color: #e377c2; }
+/* =========================================================
+   1. Apple Liquid Glass Header
+   ========================================================= */
+.glass-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 100;
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.065);
 }
 
-@keyframes floatComplex {
-  0% { transform: translateY(0) translateX(0) rotate(-5deg) scale(1); opacity: 0.08; }
-  50% { transform: translateY(-40px) translateX(20px) rotate(10deg) scale(1.1); opacity: 0.18; }
-  100% { transform: translateY(20px) translateX(-15px) rotate(-10deg) scale(0.95); opacity: 0.1; }
+.header-inner {
+  max-width: 1280px;
+  min-height: 60px;
+  margin-inline: auto;
+  padding: 8px clamp(18px, 3vw, 36px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
 }
 
-.content-wrapper { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 140px 24px 100px; }
-
-.animate-on-scroll { opacity: 0; transform: translateY(40px); transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-  &.is-visible { opacity: 1; transform: translateY(0); } }
-
-.hero-section {
-  display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 60px; margin-top: 40px;
-  .title { font-size: 4rem; font-weight: 800; line-height: 1.3; margin-bottom: 24px; letter-spacing: 2px; .title-dark { color: #2B2F36; } .title-blue { color: #1f77b4; } }
-  .subtitle { font-size: 1.2rem; color: #5f6368; max-width: 850px; margin: 0 auto 36px; line-height: 1.8; }
-  .core-mission-badge { display: inline-flex; align-items: center; gap: 8px; background: #f0f7ff; border: 1px solid #cce3ff; color: #1f77b4; padding: 12px 30px; border-radius: 30px; font-size: 1.05rem; font-weight: 500; }
+.brand-trigger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  text-align: left;
 }
 
-.system-loop-declaration { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 0.95rem; color: $color-text-muted; margin-bottom: 40px; padding-bottom: 40px; border-bottom: 1px solid $color-border; svg { width: 18px; height: 18px; opacity: 0.8;} }
-
-.particle-wave-container { width: 100%; height: 160px; margin-bottom: 80px; display: flex; justify-content: center; 
-  .data-wave { width: 90%; height: 100%; display: block !important; max-height: none !important; max-width: none !important;} /* ✨ 防止被 Tailwind 压缩 */
-  .wave-dot { fill: #60A5FA; opacity: 0.6; animation: wavePulse 2s ease-in-out infinite alternate; box-shadow: 0 0 10px rgba(59, 130, 246, 0.5); } 
-}
-@keyframes wavePulse { 0% { transform: translateY(0); opacity: 0.3; } 100% { transform: translateY(-15px); opacity: 1; } }
-
-.showcase-list { display: flex; flex-direction: column; gap: 120px; }
-.showcase-card { display: flex; flex-direction: row; align-items: center; gap: 80px; }
-.text-content { flex: 1; padding: 0 20px; h4 { font-size: 2rem; font-weight: 700; color: $text-main; margin-bottom: 20px; letter-spacing: -0.5px; line-height: 1.3; } p { font-size: 1.15rem; color: $color-text-muted; line-height: 1.8; strong { color: $text-main; font-weight: 700; } } }
-.media-container { flex: 1.2; perspective: 1000px; height: 420px; display: flex; justify-content: center; align-items: center; }
-
-.interactive-card {
-  background-color: #ffffff; border-radius: 16px; padding: 30px; width: 100%; height: 100%;
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.08); border: 1px solid #F3F4F6;
-  transition: transform 0.1s linear, box-shadow 0.2s ease-out;
-  position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center;
-  &::before { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: radial-gradient(circle 300px at var(--mouse-x, 50%) var(--mouse-y, 50%), var(--glow-color, rgba(255,255,255,0.1)), transparent 50%); pointer-events: none; z-index: 0; opacity: 0; transition: opacity 0.3s; }
-  &:hover { box-shadow: 0 25px 40px -10px rgba(0, 0, 0, 0.12); z-index: 10; }
-  &:hover::before { opacity: 1; }
-  > * { position: relative; z-index: 1; }
-  &.flex-col-card { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; padding: 40px 30px; }
-  &.causal-grid { display: block; }
-}
-
-.mock-ui-clean {
-  background: #ffffff; padding: 35px 40px; border-radius: 20px; border: 1px solid #E5E7EB; width: 75%; box-shadow: 0 20px 40px -10px rgba(0,0,0,0.08);
-  .alert-badge { display: inline-flex; align-items: center; gap: 8px; background: #FEF2F2; color: #EF4444; border: 1px solid #FCA5A5; padding: 8px 18px; border-radius: 30px; font-size: 1.05rem; margin-bottom: 25px; font-weight: 600; }
-  .pulse-red { animation: pulseRed 2s infinite; }
-  .interactive-row { display: flex; justify-content: space-between; font-size: 1.15rem; padding: 14px 10px; border-bottom: 1px solid #F3F4F6; transition: all 0.3s ease; cursor: pointer; border-radius: 8px; .label-text { color: #4B5563; } &:hover { background: #F9FAFB; transform: translateX(8px); border-bottom-color: transparent; } }
-  .danger-text { color: #EF4444; font-weight: 700; }
-}
-.float-anim { animation: floatingCard 6s ease-in-out infinite alternate; }
-@keyframes floatingCard { 0% { transform: translateY(0); } 100% { transform: translateY(-15px); } }
-@keyframes pulseRed { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.2); } 70% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
-
-.chart-header-dark { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; color: #1F2937; font-weight: 600; font-size: 1.05rem; .chart-legend { display: flex; gap: 16px; font-size: 0.85rem; color: #6B7280; .legend-item { display: flex; align-items: center; gap: 6px; } i { width: 14px; height: 4px; border-radius: 2px; } } }
-.chart-body { width: 100%; flex: 1; display: flex; align-items: center; position: relative; min-height: 180px; }
-.line-chart {
-  width: 100%; height: 100%; overflow: visible;
-  display: block !important; max-height: none !important; max-width: none !important; /* ✨ 防挤压 */
-}
-.anim-dash { stroke-dasharray: 1000; stroke-dashoffset: 1000; animation: drawLine 3s ease-out forwards; }
-.anim-fade-in { opacity: 0; animation: fadeIn 2s ease-out forwards; animation-delay: 1.5s; }
-@keyframes drawLine { to { stroke-dashoffset: 0; } }
-@keyframes fadeIn { to { opacity: 1; } }
-
-.causal-header { margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid rgba(0,0,0,0.05); .title { font-size: 1.1rem; font-weight: 700; color: $text-main; } }
-.causal-layer-labels { display: flex; justify-content: space-between; padding: 0 5%; span { font-size: 0.85rem; color: $color-text-muted; font-weight: 500; width: 25%; text-align: center;} }
-.causal-graph-area {
-  position: relative; width: 100%; height: 240px; margin-top: 10px;
-  .graph-edges {
-    position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none;
-    display: block !important; max-height: none !important; max-width: none !important; /* ✨ 防挤压 */
-  }
-  .flow-path-anim { stroke-dasharray: 8 6; animation: pathFlow 1.5s linear infinite; }
-  @keyframes pathFlow { to { stroke-dashoffset: -14; } }
-  .mock-node-rect { position: absolute; transform: translate(-50%, -50%); padding: 8px 18px; border-radius: 8px; font-weight: 500; font-size: 0.95rem; background: #fff; z-index: 2; display: flex; justify-content: center; align-items: center; transition: all 0.3s ease; cursor: pointer; &:hover { transform: translate(-50%, -50%) scale(1.1); z-index: 10; } }
-  .node-inactive { border: 1px solid #D1D5DB; color: #9CA3AF; }
-  .node-active { border: 2px solid #3B82F6; color: #3B82F6; font-weight: 600; box-shadow: 0 4px 12px rgba(59,130,246,0.15); }
-  .node-action { border: 2px solid #22C55E; color: #22C55E; font-weight: 600; border-radius: 20px; box-shadow: 0 0 20px rgba(34,197,94,0.3); animation: pulseGreen 2s infinite; }
-  @keyframes pulseGreen { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,0.4); } 70% { box-shadow: 0 0 0 10px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
-}
-
-.system-footer { background: #FFFFFF; border-top: 1px solid rgba(0,0,0,0.05); padding: 80px 0 30px; margin-top: 80px; position: relative; z-index: 10; display: flex; justify-content: center; }
-.footer-wrapper { width: 100%; max-width: 1200px; padding: 0 24px; }
-.footer-content { display: flex; gap: 80px; margin-bottom: 60px; }
-.footer-brand { flex: 1; .footer-logo { display: flex; align-items: center; gap: 10px; font-size: 1.2rem; font-weight: 700; color: $text-main; margin-bottom: 16px; svg { width: 26px; height: 26px; color: #1f77b4; } } .brand-slogan { font-size: 1rem; color: $color-text-muted; line-height: 1.6; max-width: 320px; } }
-.footer-links-grid { flex: 2; display: flex; justify-content: space-between; gap: 20px; .link-column { display: flex; flex-direction: column; gap: 14px; h4 { font-size: 1rem; font-weight: 600; color: $text-main; margin-bottom: 8px; } a { font-size: 0.95rem; color: $color-text-muted; text-decoration: none; transition: color 0.2s; } a:hover { color: #1f77b4; } } }
-.footer-bottom { padding-top: 30px; border-top: 1px solid rgba(0,0,0,0.05); .bottom-legal { display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; color: $color-text-muted; .legal-links { display: flex; gap: 24px; a { color: $color-text-muted; text-decoration: none; transition: color 0.2s; &:hover{ color: #1f77b4; } } } } }
-
-@media (max-width: 992px) {
-  .showcase-card { flex-direction: column; gap: 40px; text-align: center; }
-  .system-nav .nav-menu { display: none; }
-  .hero-section .title { font-size: 2.5rem; }
-  .causal-graph-interactive { transform: scale(0.8); }
-  .footer-content { flex-direction: column; gap: 40px; }
-  .footer-links-grid { flex-wrap: wrap; gap: 40px; .link-column { min-width: 140px; } }
-  .footer-bottom .bottom-legal { flex-direction: column; gap: 16px; align-items: flex-start; }
-}
-
-.logo-text-mobile { display: none; }
-#capabilities, #experience-guide, #experience-note { scroll-margin-top: 96px; }
-.experience-guide { position: relative; margin: 56px 0 64px; padding: 32px; border: 1px solid #dfe9f2; border-radius: 18px; background: #ffffffed; }
-.guide-heading { margin-bottom: 22px; > span { font-size: 12px; color: #1f77b4; font-weight: 700; } h2 { margin: 7px 0 0; font-size: 23px; color: #243b53; } }
-.guide-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.guide-card {
-  --guide-ink: #365b78;
-  --guide-paper: #f3f6f9;
+.brand-emblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1d1d1f 0%, #0071e3 100%);
+  color: #ffffff;
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  gap: 8px;
-  overflow: hidden;
-  min-width: 0;
-  background: #fff;
-  border: 1px solid #dce6ed;
-  border-radius: 12px;
-  text-decoration: none;
+  place-items: center;
+  box-shadow: 0 4px 12px -3px rgba(0, 113, 227, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+}
 
-  &.guide-cleaning { --guide-ink: #426f75; --guide-paper: #f1f6f6; }
-  &.guide-medicine { --guide-ink: #3e5872; --guide-paper: #f3f5f8; }
-  &:hover, &:focus-visible { border-color: var(--guide-ink); }
-  &:hover b, &:focus-visible b { text-decoration: underline; text-underline-offset: 3px; }
-  .guide-art {
-    display: block;
-    width: 100%;
-    height: clamp(122px, 12vw, 157px);
-    object-fit: contain;
-    background: var(--guide-paper);
+.brand-emblem svg {
+  width: 18px;
+  height: 18px;
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #1d1d1f;
+  letter-spacing: -0.02em;
+}
+
+.brand-tag {
+  font-size: 0.7rem;
+  color: #6e6e73;
+  font-weight: 500;
+}
+
+.header-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.042);
+}
+
+.header-nav a {
+  text-decoration: none;
+  color: #424245;
+  font-size: 0.84rem;
+  font-weight: 550;
+  padding: 6px 15px;
+  border-radius: 999px;
+  transition: color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.header-nav a:hover {
+  color: #1d1d1f;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nav-link-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #424245;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 550;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.nav-link-btn:hover {
+  color: #0071e3;
+  background: rgba(0, 113, 227, 0.07);
+}
+
+.nav-cta-btn {
+  appearance: none;
+  border: 0;
+  background: #1d1d1f;
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s var(--ease-standard), box-shadow 0.2s ease;
+}
+
+.nav-cta-btn:hover {
+  background: #0071e3;
+  box-shadow: 0 6px 18px -6px rgba(0, 113, 227, 0.45);
+}
+
+.nav-cta-btn:active {
+  transform: scale(0.98);
+}
+
+/* =========================================================
+   2. Hero Stage
+   ========================================================= */
+.landing-main {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: clamp(18px, 3vw, 36px);
+  flex: 1;
+}
+
+.hero-stage {
+  padding-block: clamp(54px, 7.5vw, 94px) clamp(38px, 5vw, 56px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  font-size: 0.8rem;
+  font-weight: 550;
+  color: #424245;
+  margin-bottom: 24px;
+}
+
+.gemini-spark {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.pill-sep {
+  color: #b0b3ba;
+}
+
+.hero-headline {
+  margin: 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--font-display);
+  font-size: clamp(2.15rem, 4.8vw, 4.1rem);
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+}
+
+.headline-base {
+  color: #1d1d1f;
+}
+
+.headline-spectrum {
+  background: linear-gradient(110deg, #0071e3 0%, #5e5ce6 46%, #7c5cff 76%, #0891b2 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hero-lead {
+  max-width: 660px;
+  margin: 0 0 32px;
+  font-size: clamp(0.98rem, 1.35vw, 1.12rem);
+  line-height: 1.72;
+  color: #6e6e73;
+  font-weight: 450;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: clamp(36px, 5vw, 54px);
+}
+
+.btn-apple-primary {
+  appearance: none;
+  border: 0;
+  padding: 13px 26px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #1a84ff 0%, #0071e3 100%);
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow:
+    0 2px 6px rgba(0, 113, 227, 0.24),
+    0 12px 28px -8px rgba(0, 113, 227, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transition: transform 0.24s var(--ease-standard), box-shadow 0.24s ease, filter 0.2s ease;
+}
+
+.btn-apple-primary:hover {
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 4px 10px rgba(0, 113, 227, 0.28),
+    0 16px 34px -8px rgba(0, 113, 227, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.btn-apple-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-apple-glass {
+  appearance: none;
+  padding: 13px 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(16px);
+  color: #1d1d1f;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition: transform 0.24s var(--ease-standard), border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.btn-apple-glass:hover {
+  transform: translateY(-1.5px);
+  background: #ffffff;
+  border-color: rgba(0, 113, 227, 0.26);
+  color: #0071e3;
+}
+
+.btn-apple-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 11px 16px;
+  border-radius: 999px;
+  color: #0071e3;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.btn-apple-link:hover {
+  background: rgba(0, 113, 227, 0.07);
+}
+
+/* Floating Workflow Dock */
+.workflow-dock {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.025),
+    0 20px 48px -20px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.dock-item {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 18px;
+  padding: 15px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s var(--ease-standard);
+}
+
+.dock-item:hover {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.065);
+  box-shadow: 0 8px 22px -10px rgba(15, 23, 42, 0.1);
+  transform: translateY(-2px);
+}
+
+.dock-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(0, 113, 227, 0.09);
+  color: #0071e3;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.dock-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dock-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.dock-head strong {
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: #1d1d1f;
+}
+
+.dock-chip {
+  font-size: 0.7rem;
+  font-weight: 550;
+  color: #6e6e73;
+  background: #f0f2f6;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.dock-desc {
+  font-size: 0.79rem;
+  line-height: 1.5;
+  color: #6e6e73;
+}
+
+/* =========================================================
+   3. Bento Capabilities Section
+   ========================================================= */
+.bento-section,
+.guide-section {
+  padding-block: clamp(44px, 6vw, 76px);
+}
+
+.section-intro {
+  text-align: center;
+  max-width: 640px;
+  margin: 0 auto clamp(32px, 4vw, 48px);
+}
+
+.section-pill {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #0071e3;
+  background: rgba(0, 113, 227, 0.08);
+  padding: 5px 14px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+}
+
+.section-intro h2 {
+  margin: 0 0 12px;
+  font-size: clamp(1.65rem, 3vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.section-intro p {
+  margin: 0;
+  font-size: 0.98rem;
+  color: #6e6e73;
+  line-height: 1.68;
+}
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.bento-card {
+  background: #ffffff;
+  border-radius: 26px;
+  corner-shape: squircle;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  box-shadow: var(--shadow-card);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: transform 0.34s var(--ease-standard), box-shadow 0.34s var(--ease-standard), border-color 0.25s ease;
+}
+
+.bento-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(0, 113, 227, 0.18);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.bento-stage {
+  background: #f5f5f7;
+  border-radius: 18px;
+  padding: 16px;
+  height: 278px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border: 1px solid rgba(15, 23, 42, 0.045);
+}
+
+.stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stage-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #424245;
+}
+
+.stage-status {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.stage-status.is-safe {
+  color: #0d9488;
+  background: rgba(13, 148, 136, 0.1);
+}
+
+.stage-status.is-model {
+  color: #0071e3;
+  background: rgba(0, 113, 227, 0.1);
+}
+
+.stage-status.is-evidence {
+  color: #5e5ce6;
+  background: rgba(94, 92, 230, 0.1);
+}
+
+/* Bento 1 Interactive Metal Preview */
+.metal-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.045);
+}
+
+.metal-pill {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  color: #6e6e73;
+  font: inherit;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.metal-pill span {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.metal-pill small {
+  font-size: 0.72rem;
+}
+
+.metal-pill.is-selected {
+  background: #ffffff;
+  color: #1d1d1f;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.biomarker-spotlight {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 14px 16px;
+  border: 1px solid rgba(15, 23, 42, 0.055);
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06);
+}
+
+.spotlight-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.spotlight-name {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: #1d1d1f;
+}
+
+.spotlight-sample {
+  font-size: 0.72rem;
+  color: #86868b;
+}
+
+.spotlight-reading {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-num {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #1d1d1f;
+  letter-spacing: -0.02em;
+}
+
+.reading-unit {
+  font-size: 0.74rem;
+  color: #6e6e73;
+  margin-left: 3px;
+}
+
+.gauge-rail {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: #eef0f4;
+  overflow: visible;
+  margin-bottom: 10px;
+}
+
+.gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.45s var(--ease-out-expo), background 0.3s ease;
+}
+
+.gauge-fill.is-elevated {
+  background: linear-gradient(90deg, #f59e0b 0%, #ef4444 100%);
+}
+
+.gauge-fill.is-normal {
+  background: linear-gradient(90deg, #14b8a6 0%, #0d9488 100%);
+}
+
+.gauge-fill.is-moderate {
+  background: linear-gradient(90deg, #3b82f6 0%, #6366f1 100%);
+}
+
+.gauge-ref {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-radius: 999px;
+  background: #1d1d1f;
+  opacity: 0.55;
+}
+
+.spotlight-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.72rem;
+  color: #6e6e73;
+}
+
+.ratio-chip {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ratio-chip.is-elevated {
+  color: #d92d20;
+  background: #fef3f2;
+}
+
+.ratio-chip.is-normal {
+  color: #0d9488;
+  background: #eefbf7;
+}
+
+.ratio-chip.is-moderate {
+  color: #0071e3;
+  background: rgba(0, 113, 227, 0.09);
+}
+
+/* Bento 2 Response Curve */
+.curve-card {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 12px 14px 8px;
+  border: 1px solid rgba(15, 23, 42, 0.055);
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06);
+}
+
+.curve-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.curve-head strong {
+  display: block;
+  font-size: 0.82rem;
+  color: #1d1d1f;
+}
+
+.curve-head small {
+  display: block;
+  font-size: 0.7rem;
+  color: #86868b;
+}
+
+.delta-pill {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: #0071e3;
+  background: rgba(0, 113, 227, 0.08);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.response-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.svg-grid {
+  stroke: rgba(15, 23, 42, 0.065);
+  stroke-dasharray: 3 3;
+}
+
+.svg-axis {
+  stroke: rgba(15, 23, 42, 0.14);
+}
+
+.svg-guide {
+  stroke: rgba(0, 113, 227, 0.36);
+  stroke-dasharray: 3 3;
+}
+
+.svg-pulse {
+  fill: rgba(0, 113, 227, 0.18);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .svg-pulse {
+    transform-origin: 206px 60px;
+    animation: dotPulse 2.8s ease-in-out infinite;
   }
-  strong, span, b { margin-inline: 18px; }
-  strong { margin-top: 6px; font-size: 16px; line-height: 1.5; color: #243b53; }
-  span { font-size: 13px; line-height: 1.75; color: #526476; }
-  b { margin-block: 4px 17px; font-size: 13px; line-height: 1.6; color: var(--guide-ink); font-weight: 650; }
 }
-.guide-note { color: #708196; font-size: 12px; line-height: 1.8; margin: 20px 0 0; }
-.research-system-home a:focus-visible, .research-system-home button:focus-visible { outline: 2px solid #4295d6; outline-offset: 4px; }
-@media (max-width: 720px) {
-  .experience-guide { padding: 22px 16px; margin: 32px 0; }
-  .guide-heading h2 { font-size: 19px; line-height: 1.6; }
-  .guide-options { grid-template-columns: 1fr; gap: 12px; }
-  .guide-card {
-    grid-template-columns: minmax(0, 1fr) clamp(76px, 26vw, 150px);
-    grid-template-rows: auto 1fr auto;
-    gap: 5px 0;
-    .guide-art { grid-column: 2; grid-row: 1 / 4; align-self: stretch; height: 100%; min-height: 0; }
-    strong, span, b { grid-column: 1; margin-inline: 14px 10px; }
-    strong { margin-top: 13px; font-size: 15px; }
-    b { margin-block: 3px 12px; }
+
+@keyframes dotPulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.55; }
+  50% { transform: scale(1.28); opacity: 0.18; }
+}
+
+.svg-dot {
+  fill: #0071e3;
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+
+.svg-tick {
+  font-size: 9px;
+  fill: #86868b;
+  font-family: var(--font-mono);
+}
+
+.svg-tick.is-active {
+  fill: #0071e3;
+  font-weight: 650;
+}
+
+/* Bento 3 Animated Causal DAG */
+.dag-stage {
+  position: relative;
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 12px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.055);
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.06);
+}
+
+.dag-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wire-base {
+  fill: none;
+  stroke: rgba(15, 23, 42, 0.12);
+  stroke-width: 1.4;
+}
+
+.wire-flow {
+  fill: none;
+  stroke: #0071e3;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 12 72;
+  opacity: 0.72;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wire-flow {
+    animation: flowDash 3.2s linear infinite;
+  }
+  .wire-delay {
+    animation-delay: -1.6s;
   }
 }
-@media screen and (max-width: 1200px) {
-  .system-nav .nav-menu { gap: 16px; }
-  .system-nav .nav-left .logo-text { font-size: .95rem; }
-  .system-nav .nav-right button { padding: 0 12px; }
+
+@keyframes flowDash {
+  from { stroke-dashoffset: 84; }
+  to { stroke-dashoffset: 0; }
 }
-@media screen and (max-width: 992px) {
-  .showcase-card > * { min-width: 0; width: 100%; box-sizing: border-box; }
-  .media-container { flex: none; }
-  .footer-brand, .footer-links-grid { min-width: 0; }
-  .system-nav .nav-wrapper { gap: 16px; }
+
+.dag-cols {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
-@media screen and (max-width: 600px) {
-  .system-nav { height: calc(64px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); box-sizing: border-box; }
-  .system-nav .nav-wrapper { padding: 0 16px; gap: 10px; }
-  .system-nav .nav-left { min-width: 0; gap: 8px; }
-  .system-nav .nav-left .logo-text { display: none; }
-  .logo-text-mobile { display: inline; font-weight: 750; font-size: 14px; white-space: nowrap; }
-  .system-nav .nav-left .logo-mark { flex-shrink: 0; width: 23px; height: 23px; }
-  .system-nav .nav-right { flex-shrink: 0; }
-  .system-nav .nav-right a.btn-outline { display: none; }
-  .system-nav .nav-right button { font-size: 12px; height: 38px; padding: 0 12px; white-space: nowrap; }
-  .content-wrapper { padding: 104px 18px 48px; }
-  .hero-section { margin: 12px 0 28px; }
-  .hero-section .title { font-size: clamp(25px,6.6vw,36px); letter-spacing: 0; line-height: 1.55; margin: 0 0 20px; overflow-wrap: anywhere; }
-  .hero-section .subtitle { font-size: 14px; margin-bottom: 22px; line-height: 1.9; }
-  .hero-section .subtitle br { display: none; }
-  .hero-section .core-mission-badge { font-size: 12px; line-height: 1.8; padding: 10px 14px; border-radius: 14px; }
-  .core-mission-badge .el-icon { flex-shrink: 0; }
-  .system-loop-declaration { font-size: 12px; line-height: 1.8; padding-bottom: 24px; margin-bottom: 12px; }
-  .system-loop-declaration svg { flex-shrink: 0; }
-  .particle-wave-container { height: 80px; margin-bottom: 32px; }
-  .showcase-list { gap: 50px; }
-  .showcase-card { gap: 24px; text-align: left; }
-  .text-content { padding: 0 4px; }
-  .text-content h4 { font-size: 22px; line-height: 1.55; margin-bottom: 12px; }
-  .text-content p { font-size: 14px; line-height: 1.9; }
-  .interactive-card, .interactive-card.flex-col-card { padding: 20px 16px; height: 300px; }
-  .mock-ui-clean { width: 90%; padding: 24px 16px; border-radius: 14px; }
-  .mock-ui-clean .alert-badge { font-size: 12px; padding: 7px 10px; }
-  .mock-ui-clean .interactive-row { font-size: 13px; padding: 14px 4px; }
-  .chart-header-dark { flex-direction: column; align-items: flex-start; gap: 12px; font-size: 13px; margin-bottom: 10px; }
-  .chart-header-dark .chart-legend { font-size: 11px; }
-  .causal-header { margin-bottom: 12px; padding-bottom: 12px; }
-  .causal-header .title { font-size: 13px; }
-  .causal-layer-labels { padding: 0; }
-  .causal-layer-labels span { font-size: 10px; }
-  .causal-graph-area { height: 190px; }
-  .causal-graph-area .mock-node-rect { padding: 6px; font-size: 10px; white-space: nowrap; }
-  .system-footer { padding: 36px 0 24px; margin-top: 20px; }
-  .footer-wrapper { padding: 0 20px; }
-  .footer-content { gap: 30px; margin-bottom: 30px; }
-  .footer-brand .footer-logo { font-size: 14px; line-height: 1.5; }
-  .footer-brand .footer-logo svg { flex-shrink: 0; }
-  .footer-brand .brand-slogan { font-size: 13px; }
-  .footer-links-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 28px 16px; }
-  .footer-links-grid .link-column { min-width: 0; gap: 10px; }
-  .footer-links-grid .link-column h4 { font-size: 14px; }
-  .footer-links-grid .link-column a { font-size: 12px; }
-  .footer-bottom .bottom-legal { font-size: 11px; line-height: 1.8; }
-  .footer-bottom .bottom-legal .legal-links { flex-wrap: wrap; gap: 16px; }
+
+.dag-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .animate-on-scroll { opacity: 1; transform: none; transition: none; }
-  .particle, .wave-dot, .float-anim, .pulse-red, .flow-path-anim, .node-action { animation: none !important; }
+
+.dag-label {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #86868b;
+  text-align: center;
+}
+
+.dag-node {
+  border-radius: 10px;
+  padding: 7px 8px;
+  background: #f8f9fc;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dag-node strong {
+  font-size: 0.74rem;
+  font-weight: 650;
+  color: #1d1d1f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dag-node small {
+  font-size: 0.64rem;
+  color: #6e6e73;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dag-node.is-source {
+  background: rgba(0, 113, 227, 0.06);
+  border-color: rgba(0, 113, 227, 0.16);
+}
+
+.dag-node.is-mech {
+  background: rgba(94, 92, 230, 0.06);
+  border-color: rgba(94, 92, 230, 0.16);
+}
+
+.dag-node.is-target {
+  background: rgba(13, 148, 136, 0.07);
+  border-color: rgba(13, 148, 136, 0.18);
+}
+
+.stage-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.73rem;
+  color: #6e6e73;
+}
+
+.stage-foot strong {
+  color: #1d1d1f;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bento-copy {
+  padding: 18px 8px 6px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.copy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.copy-head h3 {
+  margin: 0;
+  font-size: 1.16rem;
+  font-weight: 650;
+  color: #1d1d1f;
+}
+
+.enter-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #0071e3;
+  white-space: nowrap;
+  transition: transform 0.2s var(--ease-standard);
+}
+
+.bento-card:hover .enter-cue {
+  transform: translateX(3px);
+}
+
+.bento-copy p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.66;
+  color: #6e6e73;
+}
+
+/* =========================================================
+   4. Guide Section & Boundary Statement
+   ========================================================= */
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.guide-card {
+  background: #ffffff;
+  border-radius: 22px;
+  corner-shape: squircle;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  box-shadow: var(--shadow-card);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  transition: transform 0.28s var(--ease-standard), box-shadow 0.28s ease, border-color 0.22s ease;
+}
+
+.guide-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(0, 113, 227, 0.18);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.guide-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.guide-art-wrap {
+  width: 68px;
+  height: 52px;
+  border-radius: 14px;
+  background: #f5f5f7;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+}
+
+.guide-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.guide-num {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: #86868b;
+  background: #f5f5f7;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.guide-card h3 {
+  margin: 0 0 8px;
+  font-size: 1.04rem;
+  font-weight: 650;
+}
+
+.guide-card p {
+  margin: 0 0 18px;
+  font-size: 0.85rem;
+  line-height: 1.65;
+  color: #6e6e73;
+  flex: 1;
+}
+
+.guide-cta {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #0071e3;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.guide-card:hover .guide-cta {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.boundary-card {
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.boundary-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: #1d1d1f;
+}
+
+.boundary-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #0071e3;
+}
+
+.boundary-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.72;
+  color: #6e6e73;
+}
+
+/* =========================================================
+   5. Apple Minimal Footer
+   ========================================================= */
+.apple-footer {
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  background: rgba(255, 255, 255, 0.64);
+  margin-top: 24px;
+}
+
+.footer-inner {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: 26px clamp(18px, 3vw, 36px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.footer-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.footer-title {
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: #1d1d1f;
+}
+
+.footer-copy {
+  font-size: 0.76rem;
+  color: #86868b;
+}
+
+.footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.footer-nav a {
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #6e6e73;
+  transition: color 0.18s ease;
+}
+
+.footer-nav a:hover {
+  color: #0071e3;
+}
+
+/* Responsive */
+@media (max-width: 1120px) {
+  .workflow-dock {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bento-grid {
+    grid-template-columns: 1fr;
+  }
+  .guide-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .header-nav,
+  .brand-tag,
+  .nav-link-btn {
+    display: none;
+  }
+  .workflow-dock,
+  .guide-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

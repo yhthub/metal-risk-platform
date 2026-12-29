@@ -211,4 +211,12 @@ async function openStep(i: number) {
   .review-lead{margin-top:18px}.review-list li{grid-template-columns:18px minmax(0,1fr);gap:1px 6px;padding:10px 12px}
   .jump{grid-column:2;justify-self:start}
 }
+.step-list, .record-wrap, .review-list {
+  border-radius: 14px;
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -6px rgba(15, 23, 42, 0.05);
+}
+.work-head h2, .view-lead h3, .measure h4 {
+  font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
+}
 </style>

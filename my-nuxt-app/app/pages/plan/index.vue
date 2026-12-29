@@ -348,4 +348,175 @@ function goToSection(id) {
   .section-jumps button { padding: 8px 6px; font-size: 12px; }
   .plan-section { scroll-margin-top: 72px; }
 }
+
+/* ==========================================================================
+   Apple Porcelain × Gemini Unified Overrides (Intervention Plan Workspace)
+   ========================================================================== */
+.system-layout {
+  background: var(--surface-canvas, #f5f5f7);
+  color: #1d1d1f;
+  font-family: var(--font-sans);
+}
+
+.ep-header {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.068);
+}
+
+.back-link {
+  color: #6e6e73;
+  font-weight: 550;
+}
+
+.back-link:hover {
+  color: #0071e3;
+}
+
+.plan-heading h1,
+.entry-copy h2,
+.case-preview h2,
+.library-heading h2 {
+  font-family: var(--font-display);
+  color: #1d1d1f;
+  letter-spacing: -0.028em;
+}
+
+.plan-heading p,
+.entry-copy p,
+.case-preview header p,
+.library-heading p {
+  color: #6e6e73;
+}
+
+.scope-counts div {
+  border-inline-start-color: rgba(15, 23, 42, 0.09);
+}
+
+.scope-counts dd {
+  font-family: var(--font-display);
+  color: #1d1d1f;
+}
+
+.scope-counts dt {
+  color: #86868b;
+}
+
+.workflow-entry {
+  border-radius: 24px;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  background:
+    radial-gradient(520px 260px at 94% 12%, rgba(66, 133, 244, 0.09), transparent 72%),
+    radial-gradient(380px 220px at 78% 88%, rgba(139, 92, 246, 0.06), transparent 72%),
+    #ffffff;
+  box-shadow: var(--shadow-card);
+}
+
+.entry-eyebrow {
+  display: inline-block;
+  color: #0071e3;
+  background: rgba(0, 113, 227, 0.08);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.entry-actions a {
+  color: #0071e3;
+  font-weight: 600;
+}
+
+.experience-button {
+  background: linear-gradient(180deg, #1a84ff 0%, #0071e3 100%);
+  border: 1px solid #0071e3;
+  border-radius: 999px;
+  padding: 11px 22px;
+  box-shadow:
+    0 2px 6px rgba(0, 113, 227, 0.24),
+    0 10px 24px -6px rgba(0, 113, 227, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.22s var(--ease-standard, ease), box-shadow 0.22s ease;
+}
+
+.experience-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1279f0 0%, #0062c8 100%);
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 10px rgba(0, 113, 227, 0.28),
+    0 14px 28px -6px rgba(0, 113, 227, 0.48);
+}
+
+.case-preview-card {
+  border-radius: 22px;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  background: #ffffff;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.28s var(--ease-standard, ease), box-shadow 0.28s ease, border-color 0.22s ease;
+}
+
+.case-preview-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(0, 113, 227, 0.22);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.case-kicker {
+  color: #0071e3;
+  font-weight: 600;
+}
+
+.case-preview-card.level1 .case-kicker {
+  color: #0d9488;
+}
+
+.case-preview-card strong {
+  color: #1d1d1f;
+}
+
+.case-preview-card p {
+  color: #6e6e73;
+}
+
+.case-card-footer b {
+  color: #0071e3;
+}
+
+.workspace-views {
+  border-bottom-color: rgba(15, 23, 42, 0.08);
+}
+
+.workspace-views a {
+  color: #6e6e73;
+}
+
+.workspace-views a[aria-current="page"] {
+  color: #0071e3;
+  border-color: #0071e3;
+}
+
+.person-picker,
+.overview {
+  border-radius: 22px;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  background: #ffffff;
+  box-shadow: var(--shadow-card);
+}
+
+.decision-summary {
+  background: linear-gradient(125deg, #1d1d1f 0%, #0058b3 62%, #5e5ce6 100%);
+}
+
+.section-jumps button {
+  border-radius: 999px;
+  padding: 7px 14px;
+  background: rgba(15, 23, 42, 0.05);
+  color: #424245;
+  font-weight: 550;
+}
+
+.section-jumps button:hover {
+  background: rgba(0, 113, 227, 0.1);
+  color: #0071e3;
+}
 </style>

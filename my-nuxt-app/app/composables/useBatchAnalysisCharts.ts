@@ -13,28 +13,28 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
     })
     chart.setOption({
-      animationDuration: 900,
-      animationDurationUpdate: 500,
+      animationDuration: 760,
+      animationDurationUpdate: 420,
       animationEasing: 'cubicOut',
       textStyle: {
-        color: '#475569',
-        fontFamily: 'Inter, "Microsoft YaHei", sans-serif'
+        color: '#424245',
+        fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "PingFang SC", "Microsoft YaHei", sans-serif'
       },
       ...option
     })
     charts.push(chart)
   }
 
-  const colors = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899']
+  const colors = ['#0071E3', '#0D9488', '#5E5CE6', '#F59E0B', '#EC4899']
   const axisLine = { show: false }
-  const splitLine = { lineStyle: { type: 'dashed', color: '#E2E8F0' } }
+  const splitLine = { lineStyle: { type: 'dashed', color: 'rgba(15, 23, 42, 0.075)' } }
   const tooltipStyle = {
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
-    borderColor: '#E2E8F0',
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderColor: 'rgba(15, 23, 42, 0.08)',
     borderWidth: 1,
-    padding: [10, 12],
-    textStyle: { color: '#334155', fontSize: 12 },
-    extraCssText: 'box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12); border-radius: 8px;'
+    padding: [10, 14],
+    textStyle: { color: '#1D1D1F', fontSize: 12 },
+    extraCssText: 'backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 14px 36px -8px rgba(15, 23, 42, 0.16); border-radius: 14px;'
   }
   const verticalGradient = (start: string, end: string) =>
     new echarts.graphic.LinearGradient(0, 0, 0, 1, [

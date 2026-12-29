@@ -36,4 +36,12 @@ details { margin-top:12px; font-size:13px; }summary { cursor:pointer; color:#3c6
 .source-caption { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:650; }
 .source-caption .el-icon:last-child { margin-left:auto; }.source-link strong,.source-link small { display:block; margin-top:5px; font-size:12px; line-height:1.55; }.source-link small { color:#5b707b; }
 .source-link:hover strong { text-decoration:underline; text-underline-offset:2px; }.source-link:focus-visible,summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.evidence {
+  border-radius: 14px;
+  border-color: rgba(15, 23, 42, 0.09);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 26px -8px rgba(15, 23, 42, 0.06);
+}
+.evidence h3 {
+  font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
+}
 </style>

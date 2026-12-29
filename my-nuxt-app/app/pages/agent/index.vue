@@ -569,4 +569,266 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
   .page-heading h1 { font-size: 17px; }
   .welcome-panel h2 { font-size: 21px; }
 }
+
+/* ==========================================================================
+   Apple Porcelain × Google Gemini Official Chat Overrides
+   ========================================================================== */
+.agent-chat-page {
+  background: var(--surface-canvas, #f5f5f7);
+  font-family: var(--font-sans);
+}
+
+.page-header {
+  background: rgba(255, 255, 255, 0.84) !important;
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.068);
+}
+
+.page-header::after {
+  display: none;
+}
+
+.page-heading h1 {
+  font-family: var(--font-display);
+  color: #1d1d1f;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.page-heading h1::before {
+  display: none;
+}
+
+.page-heading p {
+  color: #6e6e73;
+}
+
+.home-link {
+  color: #6e6e73;
+  transition: color 0.18s ease;
+}
+
+.home-link:hover {
+  color: #0071e3;
+}
+
+.service-status {
+  border-radius: 999px;
+  padding: 5px 12px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.85);
+  color: #424245;
+  font-weight: 550;
+}
+
+.conversation-scroll {
+  background-image:
+    radial-gradient(ellipse 560px 320px at 50% 0%, rgba(66, 133, 244, 0.075), transparent 72%),
+    radial-gradient(ellipse 420px 260px at 78% 12%, rgba(139, 92, 246, 0.055), transparent 74%);
+  background-repeat: no-repeat;
+}
+
+.welcome-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(0, 113, 227, 0.08);
+  color: #0071e3;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.welcome-eyebrow::before,
+.welcome-eyebrow::after {
+  display: none;
+}
+
+.welcome-panel h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 3.2vw, 2.55rem);
+  font-weight: 700;
+  letter-spacing: -0.032em;
+  background: linear-gradient(110deg, #1d1d1f 0%, #0071e3 54%, #6366f1 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.welcome-panel > p {
+  color: #6e6e73;
+  font-size: 0.96rem;
+}
+
+.quick-prompts {
+  gap: 16px;
+}
+
+.quick-prompts button {
+  border-radius: 22px;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  background: rgba(255, 255, 255, 0.92);
+  color: #1d1d1f;
+  padding: 20px;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 10px 28px -12px rgba(15, 23, 42, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.28s ease;
+}
+
+.quick-prompts button:hover {
+  transform: translateY(-3px);
+  border-color: rgba(0, 113, 227, 0.24);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.04),
+    0 20px 40px -14px rgba(0, 113, 227, 0.14);
+}
+
+.prompt-label {
+  color: #0071e3 !important;
+  font-weight: 600;
+}
+
+.prompt-question {
+  color: #1d1d1f;
+  font-weight: 650;
+}
+
+.prompt-arrow {
+  color: #0071e3 !important;
+}
+
+.user-text {
+  background: linear-gradient(135deg, rgba(0, 113, 227, 0.1) 0%, rgba(94, 92, 230, 0.08) 100%);
+  color: #1d1d1f;
+  border: 1px solid rgba(0, 113, 227, 0.14);
+  border-radius: 20px 20px 6px 20px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.assistant .message-body {
+  border-radius: 22px;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  background: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 12px 32px -12px rgba(15, 23, 42, 0.07);
+}
+
+.assistant .message-label {
+  color: #1d1d1f;
+  font-weight: 650;
+}
+
+.assistant .message-label::after {
+  display: none;
+}
+
+.answer-actions .references-button {
+  color: #0071e3;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(0, 113, 227, 0.08);
+  transition: background-color 0.18s ease;
+}
+
+.answer-actions .references-button:hover {
+  background: rgba(0, 113, 227, 0.14);
+}
+
+.references-button > span {
+  background: #ffffff;
+  color: #0071e3;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-weight: 700;
+}
+
+/* Google Gemini Floating Pill Composer */
+.composer-area {
+  padding: 10px var(--chat-gutter) 16px;
+  background: linear-gradient(0deg, #f5f5f7 76%, rgba(245, 245, 247, 0));
+}
+
+.composer {
+  padding: 14px 16px 12px 22px;
+  border-radius: 26px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.03),
+    0 16px 40px -14px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  transition: border-color 0.22s ease, box-shadow 0.24s ease;
+}
+
+.composer::before {
+  display: none;
+}
+
+.composer:focus-within {
+  border-color: rgba(0, 113, 227, 0.45);
+  box-shadow:
+    0 0 0 4px rgba(0, 113, 227, 0.1),
+    0 18px 44px -14px rgba(66, 133, 244, 0.18);
+}
+
+.composer textarea {
+  resize: none;
+  color: #1d1d1f;
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.composer textarea::placeholder {
+  color: #86868b;
+}
+
+.send-actions .el-button {
+  height: 36px;
+  border-radius: 999px;
+  padding: 0 20px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.send-actions .el-button:not(.is-disabled) {
+  background: linear-gradient(115deg, #0071e3 0%, #5e5ce6 100%);
+  border-color: transparent;
+  box-shadow: 0 6px 16px -4px rgba(0, 113, 227, 0.38);
+}
+
+.send-actions .el-button:not(.is-disabled):hover {
+  filter: brightness(1.06);
+}
+
+.privacy-note {
+  color: #86868b;
+  font-size: 0.72rem;
+}
+
+.reference-card {
+  border-radius: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.075);
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.05);
+}
+
+.reference-card.selected {
+  border-color: rgba(0, 113, 227, 0.35);
+  background: rgba(0, 113, 227, 0.03);
+}
+
+.citation-badge {
+  background: rgba(0, 113, 227, 0.1);
+  color: #0071e3;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 650;
+}
 </style>

@@ -369,4 +369,26 @@ $color-warn: #F59E0B;
   .observation-table thead { display: table-header-group; }
   .report-paper { border: 0; border-radius: 0; padding: 0; box-shadow: none; }
 }
+
+/* ==========================================================================
+   Official Flagship Visual Polish Overrides (Intervention Spec Report)
+   ========================================================================== */
+@media screen {
+  .report-view-wrapper {
+    background: #f6f8fb;
+  }
+
+  .report-paper {
+    border-radius: 16px;
+    box-shadow:
+      0 4px 12px rgba(15, 23, 42, 0.04),
+      0 24px 60px -12px rgba(15, 23, 42, 0.1);
+  }
+
+  .report-header h1,
+  .report-section .rs-title {
+    font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
+    letter-spacing: -0.02em;
+  }
+}
 </style>

@@ -140,8 +140,10 @@ onBeforeUnmount(stopObserving)
 
 <style scoped>
 .metal-map {
-  margin:0; min-width:0; color:#222d2e; container-type:inline-size;
-  background:radial-gradient(ellipse at 51% 47%,#e6efed70,transparent 48%),linear-gradient(123deg,#fafafa,#f8f9f8 62%,#f7f8f9);
+  margin:0; min-width:0; color:#1d1d1f; container-type:inline-size;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(66, 133, 244, 0.08), rgba(139, 92, 246, 0.03) 38%, transparent 62%),
+    linear-gradient(180deg, #ffffff 0%, #fafbfd 100%);
 }
 .network-canvas {
   isolation:isolate; position:relative; display:grid; align-items:center; box-sizing:border-box;
@@ -149,32 +151,33 @@ onBeforeUnmount(stopObserving)
   grid-template-areas:'west hub east'; gap:0; padding:clamp(24px,3.8cqw,42px) clamp(16px,2.55cqw,36px) clamp(20px,3.2cqw,36px);
   min-height:clamp(282px,29cqw,324px);
 }
-.health { --ink:#17695d; --tint:#ecf5f1; --line:#a0bcb3; }
-.mechanism { --ink:#92542d; --tint:#fbf1e7; --line:#c8ad96; }
-.control { --ink:#465c95; --tint:#edf1f9; --line:#acb7cf; }
+.health { --ink:#0d9488; --tint:#eefbf7; --line:#9bd5ca; }
+.mechanism { --ink:#6366f1; --tint:#f1f1fe; --line:#babcf7; }
+.control { --ink:#0071e3; --tint:#eef6ff; --line:#a3cdf7; }
 .connections { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.wire .ink { fill:none; stroke:var(--line); stroke-width:1.45; stroke-linecap:round; transition:stroke .16s,stroke-width .16s; }
-.wire.current .ink,.wire.hovering .ink { stroke:var(--ink); stroke-width:2.35; }
+.wire .ink { fill:none; stroke:var(--line); stroke-width:1.5; stroke-linecap:round; transition:stroke .2s ease, stroke-width .2s ease, filter .2s ease; }
+.wire.current .ink,.wire.hovering .ink { stroke:var(--ink); stroke-width:2.5; filter:drop-shadow(0 0 5px color-mix(in srgb, var(--ink) 35%, transparent)); }
 .wire .hit { fill:none; stroke:transparent; stroke-width:12; pointer-events:stroke; cursor:pointer; }
 .element-hub {
   grid-area:hub; justify-self:center; position:relative; z-index:1; display:grid; place-items:center;
-  width:clamp(84px,9.8cqw,106px); aspect-ratio:1; border-radius:50%; pointer-events:none;
+  width:clamp(86px,9.8cqw,108px); aspect-ratio:1; border-radius:50%; pointer-events:none;
 }
 .element-hub::before,.element-hub::after {
   content:''; position:absolute; border-radius:50%; pointer-events:none;
 }
-.element-hub::before { inset:-8px; border:1px solid #648a8035; box-shadow:0 0 0 6px #e2e9e64d; }
-.element-hub::after { inset:0; box-shadow:0 12px 17px -9px #253e4480,inset 0 0 0 1px #203e4850; }
+.element-hub::before { inset:-9px; border:1px solid rgba(0, 113, 227, 0.16); box-shadow:0 0 0 7px rgba(66, 133, 244, 0.06); }
+.element-hub::after { inset:0; box-shadow:0 16px 32px -10px rgba(0, 113, 227, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.45); }
 .medallion {
   width:100%; height:100%; box-sizing:border-box; border-radius:50%; color:#fff;
-  background:radial-gradient(ellipse at 29% 13%,#a1bdaf 0%,#799b94 12%,transparent 42%),
-    radial-gradient(ellipse at 78% 86%,#152f38 0%,#34565c 43%,#607f7b 75%,#c3d1c4 100%);
-  box-shadow:inset 1px 2px 3px #ebf3e6a3,inset -2px -3px 6px #132b344d;
+  background:
+    radial-gradient(ellipse at 28% 18%, rgba(255, 255, 255, 0.36) 0%, transparent 45%),
+    linear-gradient(145deg, #1d1d1f 0%, #0071e3 58%, #5e5ce6 100%);
+  box-shadow:inset 1px 2px 4px rgba(255, 255, 255, 0.38), inset -2px -4px 8px rgba(15, 23, 42, 0.3);
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
 }
-.atomic-number { font:500 10px/1.1 ui-monospace,monospace; letter-spacing:.04em; color:#fff; }
-.medallion strong { font:500 clamp(37px,4.5cqw,52px)/1.02 Georgia,'Times New Roman',serif; letter-spacing:-.065em; text-shadow:0 1px 2px #102b3240; }
-.element-name { font-size:12px; font-weight:600; line-height:1.35; color:#f4f7f1; }
+.atomic-number { font:600 10px/1.1 var(--font-mono, monospace); letter-spacing:.05em; color:rgba(255,255,255,0.82); }
+.medallion strong { font:700 clamp(34px,4.2cqw,48px)/1.02 var(--font-display, sans-serif); letter-spacing:-.04em; text-shadow:0 2px 8px rgba(0, 0, 0, 0.2); }
+.element-name { font-size:12px; font-weight:600; line-height:1.35; color:rgba(255,255,255,0.92); }
 .paired .medallion strong { font-size:clamp(23px,2.7cqw,31px); letter-spacing:-.075em; }.paired .element-name { font-size:11px; }
 .bank { position:relative; display:grid; min-width:0; row-gap:clamp(18px,2.4cqw,27px); pointer-events:none; }
 .west { grid-area:west; justify-items:end; }.east { grid-area:east; justify-items:start; }

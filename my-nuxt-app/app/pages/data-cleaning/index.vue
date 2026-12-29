@@ -670,4 +670,135 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .result-stats, .quality-summary { gap: 14px 10px; }
 }
 
+/* ==========================================================================
+   Apple Porcelain × Gemini Unified Overrides (Data Cleaning Workbench)
+   ========================================================================== */
+.cleaning-page {
+  background-color: var(--surface-canvas, #f5f5f7);
+  font-family: var(--font-sans);
+}
+
+.page-header {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.068);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.page-header h1,
+.page-intro h2,
+.section-heading h3,
+.action-panel h3 {
+  font-family: var(--font-display);
+  color: #1d1d1f;
+  letter-spacing: -0.025em;
+}
+
+.page-intro .eyebrow,
+.action-panel .eyebrow {
+  color: #0071e3;
+  font-weight: 600;
+}
+
+.cleaning-demo-card {
+  border-radius: 24px;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  background:
+    radial-gradient(500px 260px at 95% 10%, rgba(66, 133, 244, 0.09), transparent 72%),
+    #ffffff;
+  box-shadow: var(--shadow-card);
+}
+
+.panel {
+  border-radius: 22px;
+  border: 1px solid rgba(15, 23, 42, 0.068);
+  background: #ffffff;
+  box-shadow: var(--shadow-card);
+}
+
+.section-number {
+  background: rgba(0, 113, 227, 0.1);
+  color: #0071e3;
+  font-family: var(--font-mono);
+  border-radius: 999px;
+}
+
+.upload-zone {
+  border-radius: 18px;
+  border: 1.5px dashed rgba(15, 23, 42, 0.18);
+  background: #f5f5f7;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.upload-zone:hover,
+.upload-zone.dragging {
+  border-color: #0071e3;
+  background: rgba(0, 113, 227, 0.045);
+  box-shadow: 0 10px 26px -10px rgba(0, 113, 227, 0.18);
+}
+
+.primary-button {
+  background: linear-gradient(180deg, #1a84ff 0%, #0071e3 100%);
+  border: 1px solid #0071e3;
+  border-radius: 999px;
+  box-shadow:
+    0 2px 6px rgba(0, 113, 227, 0.24),
+    0 8px 20px -6px rgba(0, 113, 227, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1279f0 0%, #0062c8 100%);
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px 10px rgba(0, 113, 227, 0.28),
+    0 12px 24px -6px rgba(0, 113, 227, 0.45);
+}
+
+.secondary-button {
+  border-radius: 999px;
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #1d1d1f;
+}
+
+.secondary-button:hover:not(:disabled) {
+  border-color: rgba(0, 113, 227, 0.3);
+  color: #0071e3;
+}
+
+.mode-switch {
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.05);
+  padding: 4px;
+}
+
+.mode-switch button {
+  border-radius: 999px;
+  color: #6e6e73;
+}
+
+.mode-switch button.active {
+  background: #ffffff;
+  color: #1d1d1f;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.source-stats strong,
+.quality-summary strong,
+.result-stats strong {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: #0071e3;
+}
+
+.mapping-table th,
+.preview-table th,
+.audit-table th {
+  background: #f8f9fb;
+  color: #424245;
+  font-weight: 650;
+}
+
 </style>

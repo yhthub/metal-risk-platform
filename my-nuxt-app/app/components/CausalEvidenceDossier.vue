@@ -106,4 +106,12 @@ li + li { border-top:1px solid #e2e6e9; }.control-body { min-width:0; }
  .measure > small,.finding > small { display:inline; margin-right:7px; color:#51676a; font-weight:650; font-size:12px; }
  .finding { margin-top:3px; }.sheet-title { padding:12px 15px; }
 }
+.study-sheet, .control-sheet {
+  border-radius: 14px;
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 26px -8px rgba(15, 23, 42, 0.05);
+}
+.dossier h2, .sheet-title h3 {
+  font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
+}
 </style>

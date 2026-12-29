@@ -324,4 +324,108 @@ $border-light: #E2E8F0;
   .sidebar.is-mobile .navigation-toggle { width: 44px; height: 44px; }
 }
 @media print { .sidebar, .mobile-navigation-bar, .navigation-backdrop { display: none !important; } }
+
+/* ==========================================================================
+   Apple macOS & Gemini Translucent Navigation Rail Overrides
+   ========================================================================== */
+.sidebar {
+  background: rgba(251, 251, 253, 0.88) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-right: 1px solid rgba(15, 23, 42, 0.068) !important;
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.9), 8px 0 32px -18px rgba(15, 23, 42, 0.06) !important;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sidebar .brand-logo {
+  background: linear-gradient(135deg, rgba(66, 133, 244, 0.05) 0%, rgba(139, 92, 246, 0.03) 45%, rgba(255, 255, 255, 0) 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06) !important;
+  padding: 0 16px !important;
+}
+.sidebar .brand-logo > svg {
+  color: #0071e3 !important;
+  filter: drop-shadow(0 2px 6px rgba(0, 113, 227, 0.2));
+}
+.sidebar .brand-title {
+  font-family: var(--font-display);
+  color: #1d1d1f !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
+}
+.sidebar .brand-subtitle {
+  color: #6e6e73 !important;
+  font-weight: 500 !important;
+}
+.navigation-toggle {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 10px !important;
+  border: 1px solid rgba(15, 23, 42, 0.07) !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+  color: #6e6e73 !important;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+.navigation-toggle:hover {
+  background: #ffffff !important;
+  border-color: rgba(0, 113, 227, 0.2) !important;
+  color: #0071e3 !important;
+}
+.sidebar :deep(.custom-el-menu) {
+  background: transparent !important;
+}
+.sidebar :deep(.custom-el-menu .menu-group-title) {
+  padding: 18px 20px 6px !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  color: #86868b !important;
+  letter-spacing: 0.02em;
+}
+.sidebar :deep(.custom-el-menu .menu-group-title::after) {
+  display: none !important;
+}
+.sidebar :deep(.custom-el-menu .el-menu-item),
+.sidebar :deep(.custom-el-menu .el-sub-menu__title) {
+  border-radius: 12px !important;
+  height: 44px !important;
+  line-height: 44px !important;
+  margin: 3px 12px !important;
+  font-size: 0.9rem !important;
+  font-weight: 550 !important;
+  color: #424245 !important;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease !important;
+}
+.sidebar :deep(.custom-el-menu .el-menu-item:hover),
+.sidebar :deep(.custom-el-menu .el-sub-menu__title:hover) {
+  background: rgba(15, 23, 42, 0.045) !important;
+  color: #1d1d1f !important;
+}
+.sidebar :deep(.custom-el-menu .el-sub-menu .el-menu) {
+  background: transparent !important;
+}
+.sidebar :deep(.custom-el-menu .el-sub-menu .el-menu-item) {
+  height: 40px !important;
+  line-height: 40px !important;
+  font-size: 0.86rem !important;
+  font-weight: 500 !important;
+}
+.sidebar :deep(.custom-el-menu .el-menu-item.is-active) {
+  background: rgba(0, 113, 227, 0.1) !important;
+  color: #0071e3 !important;
+  font-weight: 650 !important;
+  box-shadow: inset 0 0 0 1px rgba(0, 113, 227, 0.14) !important;
+}
+.sidebar :deep(.custom-el-menu .el-sub-menu.is-active > .el-sub-menu__title) {
+  color: #1d1d1f !important;
+  font-weight: 600 !important;
+}
+.sidebar :deep(.el-menu-item.is-active),
+.sidebar :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  --nav-icon-ink: #ffffff;
+  --nav-icon-bg: linear-gradient(135deg, #1a73e8, #5e5ce6);
+}
+.mobile-navigation-bar {
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07) !important;
+}
 </style>

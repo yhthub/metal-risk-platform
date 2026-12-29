@@ -939,4 +939,65 @@ $color-danger: #EF4444;
   .result-next-step { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; }
   .result-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
 }
+
+/* ==========================================================================
+   Official Flagship Visual Polish Overrides (Appended after preserved oldStyle)
+   ========================================================================== */
+.risk-page {
+  background: #f6f8fb;
+  font-family: var(--font-sans, 'Inter', 'Noto Sans SC', sans-serif);
+}
+
+.data-source-banner,
+.model-selector-card,
+.control-bar {
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 8px 24px -6px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.result-next-step {
+  border-radius: 16px;
+  border: 1px solid rgba(30, 78, 168, 0.16);
+  background: linear-gradient(115deg, #eff5ff 0%, #f0fdfa 100%);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 10px 26px -8px rgba(15, 23, 42, 0.05);
+
+  h3 {
+    font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
+    color: #0b1324;
+  }
+}
+
+.results-grid .result-card {
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 8px 24px -6px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: border-color 0.24s ease, box-shadow 0.24s ease;
+
+  &:hover {
+    border-color: rgba(30, 78, 168, 0.2);
+    box-shadow:
+      0 4px 12px rgba(15, 23, 42, 0.04),
+      0 18px 34px -8px rgba(15, 23, 42, 0.08);
+  }
+}
+
+.mode-switch button.active,
+.mode-toggle button.active {
+  box-shadow: 0 2px 6px rgba(30, 78, 168, 0.2);
+}
+
+.model-meta-footer {
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -6px rgba(15, 23, 42, 0.05);
+}
 </style>
