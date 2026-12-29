@@ -29,6 +29,13 @@
           <span class="version-note">{{ serviceStatus?.model_version || '尚未连接模型' }}</span>
         </div>
         <p v-if="mode === 'batch'" class="demo-preset-note">两种演示复用同一批 NHANES 公开数据与真实模型：普通演示预设 80 分，预警案例预设 75 分，可在结果中调整。演示阈值不是临床界值，绿色不表示无健康风险。</p>
+        <section v-if="!isReasoning && (mode === 'batch' ? !!cohortResult : reasoningComplete)" class="result-next-step" aria-label="分析完成后的下一步">
+          <div class="result-next-step-copy">
+            <h3>分析已完成，继续查看方案推荐</h3>
+            <p>当前展示预设方案，尚未根据本次分析结果自动生成。</p>
+          </div>
+          <el-button type="primary" size="large" @click="goToPlan">进入方案推荐（演示） <span aria-hidden="true">→</span></el-button>
+        </section>
         <el-alert class="scope-alert" type="info" :closable="false" title="测试版 · 当次指标估计，不是发病概率或临床诊断" :description="PREDICTION_SCOPE_NOTE" show-icon />
         <el-alert v-if="serviceError || predictionError" class="scope-alert" type="error" :closable="false" :title="serviceError || predictionError" show-icon />
         <el-alert v-if="intakeNotice || demoNotice" class="scope-alert" type="info" :closable="false" :title="demoNotice || intakeNotice" />
@@ -43,7 +50,7 @@
         </div>
         <section v-if="mode === 'batch' && cohortResult" class="cohort-results">
           <RiskCohortDashboard :result="cohortResult" :target="selectedTarget" :target-options="targetOptions" :warning-threshold="cohortWarningThreshold" @update:warning-threshold="cohortWarningThreshold = $event" @select-target="selectedTarget = $event" @inspect-person="inspectCohortPerson" />
-          <div class="bottom-action-bar cohort-action-bar"><el-button type="success" plain :icon="Download" @click="goToReportPage">群体分析报告</el-button><el-button @click="downloadCompositeWarning">下载综合预警排序</el-button><el-button @click="downloadCohortSummary">下载全群汇总</el-button><el-button @click="downloadCohortRanking">下载所选结局排序</el-button><el-button @click="downloadAllCohortRecords">下载全部对象结果</el-button></div>
+          <div class="bottom-action-bar cohort-action-bar"><el-button type="primary" @click="goToPlan">进入方案推荐（演示）</el-button><el-button type="success" plain :icon="Download" @click="goToReportPage">群体分析报告</el-button><el-button @click="downloadCompositeWarning">下载综合预警排序</el-button><el-button @click="downloadCohortSummary">下载全群汇总</el-button><el-button @click="downloadCohortRanking">下载所选结局排序</el-button><el-button @click="downloadAllCohortRecords">下载全部对象结果</el-button></div>
         </section>
         <div class="results-dashboard" v-if="(mode === 'individual' || showIndividualDetail) && reasoningComplete && !isReasoning">
           <el-alert v-if="mode === 'batch'" class="scope-alert" type="warning" :closable="false" :title="'个人明细：以下所有曲线和贡献图仅属于' + selectedPersonName + '，不能替代上方全群体统计。'" />
@@ -84,21 +91,21 @@
           </div>
           <el-alert v-if="dashboard!.prediction.warnings.length" type="info" :closable="false" :title="dashboard!.prediction.warnings.join('；')" />
           <p class="chart-note">{{ INTERVAL_NOTE }}</p>
-          <div class="bottom-action-bar"><el-button type="success" size="large" plain :icon="Download" @click="goToReportPage" style="margin-right: 12px;">下载风险评估报告（本次真实结果）</el-button><el-button type="primary" size="large" class="final-run-btn" @click="goToPlan">查看干预策略原型（非本模型建议）➔</el-button></div>
+          <div class="bottom-action-bar"><el-button type="success" size="large" plain :icon="Download" @click="goToReportPage" style="margin-right: 12px;">下载风险评估报告（本次真实结果）</el-button><el-button type="primary" size="large" class="final-run-btn" @click="goToPlan">进入方案推荐（演示）</el-button></div>
         </div>
         <el-empty v-if="!isReasoning && !requestLogs.length && !cohortResult && !dashboard" description="请核对输入后运行：群体将完成整份文件全部对象预测，默认展示全群统计，而非逐人翻页。" />
       </div>
       <footer class="model-meta-footer"><div class="footer-container"><h4>预训练模型字典与说明 (Model Meta Information)</h4><div class="meta-grid"><div class="meta-item" v-for="model in availableModels" :key="model.id"><strong>{{ model.type }} <small>{{ model.disabled ? '原型 · 未接入' : '真实已训练' }}</small></strong><p>{{ model.disabled ? '保留独立功能原型，未在本页执行；不能作为本次结果依据。' : model.desc }}</p></div></div></div></footer>
     </main>
-    <el-dialog v-model="inputDialog" title="核对本次模型输入" width="850px" destroy-on-close>
+    <el-dialog v-model="inputDialog" title="核对本次模型输入" width="min(850px, calc(100vw - 24px))" class="risk-input-dialog" destroy-on-close>
       <p class="dialog-note">{{ mode === 'batch' ? '批次必须在数据工作台导入含BMI的真实NHANES格式；J周期原始列的铅单位固定为μg/dL，镉和总汞为μg/L（等价ng/mL）。在此核对全血样本、原始单位与分析物，不按列名替你确认。' : '年龄、性别、BMI和三种全血金属为必填。未知保持空，数值0仅用于实际测得为0的情况。' }}</p>
       <div v-if="mode === 'individual'" class="input-grid"><label>对象编号<el-input v-model="draft.person.id" placeholder="可选，避免姓名" /></label><label>年龄 / 岁<el-input v-model.number="draft.person.age" type="number" placeholder="18–80岁整数" /></label><label>生理性别<el-select v-model="draft.person.gender" placeholder="未确认" clearable @clear="draft.person.gender = null" @change="draft.person.gender_confirmed = false"><el-option label="女性" value="female" /><el-option label="男性" value="male" /></el-select></label><label>BMI / kg·m⁻²<el-input v-model.number="draft.person.bmi" type="number" /></label></div>
-      <el-checkbox v-if="mode === 'individual'" v-model="draft.person.gender_confirmed" :disabled="!draft.person.gender">已明确核对性别，未沿用未经确认的默认值</el-checkbox>
+      <el-checkbox class="input-confirmation" v-if="mode === 'individual'" v-model="draft.person.gender_confirmed" :disabled="!draft.person.gender">已明确核对性别，未沿用未经确认的默认值</el-checkbox>
       <div class="dialog-metals"><section v-for="metal in METAL_FIELDS" :key="metal.key"><h4>{{ metal.label }}</h4><label v-if="mode === 'individual'">实测浓度<el-input v-model.number="draft.person[metal.key]" type="number" placeholder="缺测留空" /></label><label>样本<el-select v-model="draft.measurements[metal.key].sample" @change="draft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option label="全血" value="whole_blood" /><el-option label="血清（不适用）" value="serum" /><el-option label="尿样（不适用）" value="urine" /><el-option label="随机尿（不适用）" value="random_urine" /></el-select></label><label>原始单位<el-select v-model="draft.measurements[metal.key].unit" @change="draft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option v-for="unit in unitsFor(metal.key)" :key="unit" :value="unit" :label="unit.replace('ug', 'μg')" /></el-select></label><label>分析物<el-select v-model="draft.measurements[metal.key].analyte" @change="draft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option :label="metal.key === 'hg' ? '总汞（非甲基汞/无机汞）' : metal.key === 'pb' ? '铅' : '镉'" :value="metal.analyte" /><el-option label="其他（不适用）" value="other" /></el-select></label><el-checkbox v-model="draft.measurements[metal.key].confirmed">已核对样本、单位和分析物</el-checkbox></section></div>
       <details v-if="mode === 'individual'" class="dialog-optional"><summary>可选个人因素（NHANES训练口径；不匹配则未知）</summary><div class="input-grid"><label>教育程度<el-select v-model="draft.covariates.education" placeholder="未知" clearable @clear="draft.covariates.education = null"><el-option v-for="item in EDUCATION_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>婚姻<el-select v-model="draft.covariates.marital" placeholder="未知" clearable @clear="draft.covariates.marital = null"><el-option v-for="item in MARITAL_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>终生100支口径吸烟<el-select v-model="draft.covariates.smoking" placeholder="未知" clearable @clear="draft.covariates.smoking = null"><el-option v-for="item in SMOKING_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>过去一年饮酒<el-select v-model="draft.covariates.alcohol_any_past_year" placeholder="未知" clearable @clear="draft.covariates.alcohol_any_past_year = null"><el-option label="是" :value="true" /><el-option label="否" :value="false" /></el-select></label></div></details>
       <el-alert v-if="inputErrors.length" type="error" :closable="false" :title="inputErrors.join('；')" />
       <p class="dialog-note">仅接受18–80岁成人，80为NHANES顶码。规范输入为铅 μg/dL、镉和总汞 μg/L；仅同全血明确单位可由后端记录换算，不改变原始录入值。</p>
-      <template #footer><el-button @click="goToDatainput">返回数据工作台</el-button><el-button type="primary" @click="confirmInputs">完成核对</el-button></template>
+      <template #footer><div class="input-dialog-actions"><el-button @click="goToDatainput">返回数据工作台</el-button><el-button type="primary" @click="confirmInputs">完成核对</el-button></div></template>
     </el-dialog>
   </div>
 </template>
@@ -750,4 +757,112 @@ $color-danger: #EF4444;
 @media (min-width: 1201px) and (max-width: 1450px) { .actual-outcomes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1200px) { .individual-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); .col-span-3 { grid-column: span 1; } .col-span-2 { grid-column: span 1; } .col-span-4 { grid-column: span 1; } .col-span-6 { grid-column: span 2; } } .actual-outcomes { grid-template-columns: repeat(3, minmax(0, 1fr)); } .result-card { padding: 20px; } }
 
+
+/* Screen layouts keep the same analysis and allow narrow cards to reflow. */
+@media screen {
+  .main-content, .page-container, .results-dashboard, .cohort-results { min-width: 0; }
+  .page-container > *, .data-source-banner .ds-left, .data-source-banner .file-chips, .r-head .title-group { min-width: 0; }
+  .results-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .data-source-banner .custom-tag { max-width: 100%; white-space: normal; line-height: 1.7; }
+  .data-source-banner .custom-tag :deep(.el-tag__content) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .r-head h4 { flex-wrap: wrap; }
+  .input-dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
+  .input-dialog-actions :deep(.el-button + .el-button) { margin-left: 0; }
+}
+@media screen and (max-width: 1200px) {
+  .results-grid { grid-template-columns: minmax(0, 1fr); }
+  .results-grid > [class*="col-span-"] { grid-column: 1 / -1; }
+  .model-meta-footer .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .data-source-banner { flex-wrap: wrap; }
+}
+@media screen and (max-width: 1024px) {
+  .page-container { padding: 28px 24px 40px; }
+  .ep-header { height: auto; min-height: 64px; }
+  .nav-wrapper { padding: 12px 24px; flex-wrap: wrap !important; gap: 10px 16px; }
+  .back-link { min-width: 0; flex-wrap: wrap; gap: 8px; }
+  .back-link .back-text, .back-link .page-title-top { font-size: 14px; }
+  .ep-right-zone { flex-wrap: wrap; gap: 10px; }
+  .user-profile { font-size: 12px; }
+  .model-selector-card .selector-actions { margin-left: 0; }
+  .model-meta-footer { padding: 28px 24px; margin-top: 40px; }
+  .input-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dialog-metals { grid-template-columns: 1fr; }
+  .input-confirmation { height: auto; align-items: flex-start; }
+  .input-confirmation :deep(.el-checkbox__label) { white-space: normal; line-height: 1.8; }
+}
+@media screen and (max-width: 600px) {
+  .page-container { padding: 20px 14px 28px; }
+  .nav-wrapper { padding: 10px 14px; align-items: flex-start !important; }
+  .back-link { gap: 6px; }
+  .back-link .back-text { font-size: 12px; letter-spacing: 0; }
+  .back-link .divider { margin: 0 3px; }
+  .back-link .page-title-top { font-size: 14px; }
+  .user-profile { display: none; }
+  .ep-right-zone :deep(.el-tag) { font-size: 11px; }
+  .pipeline-steps { margin-bottom: 20px; gap: 5px; align-items: flex-start; }
+  .pipeline-steps .step { flex: 1; min-width: 0; flex-direction: column; text-align: center; gap: 6px; font-size: 11px; line-height: 1.6; }
+  .pipeline-steps .step-num { flex-shrink: 0; }
+  .pipeline-steps .step-line { flex: 0 0 15px; margin: 12px 0 0; }
+  .data-source-banner, .model-selector-card { padding: 16px; margin-bottom: 18px; }
+  .data-source-banner { flex-direction: column; align-items: stretch; gap: 12px; }
+  .data-source-banner .ds-left { flex-direction: column; align-items: flex-start; gap: 9px; }
+  .data-source-banner .ds-label { font-size: 12px; }
+  .data-source-banner .file-chips { width: 100%; max-width: 100%; }
+  .data-source-banner .custom-tag { font-size: 12px; padding: 7px 10px; }
+  .data-source-banner .ds-right { flex-wrap: wrap; gap: 8px; }
+  .data-source-banner .ds-right :deep(.el-button + .el-button) { margin-left: 0; }
+  .model-selector-card .selector-content { gap: 12px; }
+  .model-selector-card .s-label { font-size: 13px; white-space: normal; width: auto; text-align: left; }
+  .model-selector-card .selector-actions { width: 100%; gap: 10px; }
+  .selector-actions :deep(.el-select), .model-selector-card .run-btn { width: 100% !important; }
+  .dashboard-controls { gap: 10px; margin: 0 0 18px; }
+  .dashboard-controls > label { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; font-size: 12px; }
+  .dashboard-controls > label :deep(.el-select) { flex: 1; width: auto !important; min-width: 0; }
+  .dashboard-controls > .el-button-group { display: flex; width: 100%; }
+  .dashboard-controls > .el-button-group :deep(.el-button) { flex: 1; }
+  .dashboard-controls > :deep(.el-button) { margin-left: 0; max-width: 100%; height: auto; min-height: 40px; white-space: normal; line-height: 1.6; }
+  .dashboard-controls .version-note { width: 100%; margin-left: 0; overflow-wrap: anywhere; }
+  .gemini-thinking-container .thinking-header { padding: 14px; gap: 10px; }
+  .gemini-thinking-container .thinking-header .t-left { min-width: 0; gap: 8px; }
+  .gemini-thinking-container .thinking-header .sparkle-icon { flex-shrink: 0; }
+  .gemini-thinking-container .thinking-header .t-text { font-size: 13px; line-height: 1.7; }
+  .gemini-thinking-container .thinking-body { padding: 0 16px 16px 25px; }
+  .gemini-thinking-container .t-step { font-size: 12px; overflow-wrap: anywhere; }
+  .alert-conclusion-banner { padding: 16px; gap: 10px; }
+  .alert-conclusion-banner .a-icon { font-size: 22px; flex-shrink: 0; }
+  .alert-conclusion-banner .a-content { min-width: 0; }
+  .alert-conclusion-banner .a-content h4 { font-size: 15px; line-height: 1.7; }
+  .alert-conclusion-banner .a-content p { font-size: 12px; line-height: 1.8; }
+  .results-grid { gap: 16px; }
+  .result-card { padding: 16px; overflow-x: auto; }
+  .r-head h4 { font-size: 14px; line-height: 1.7; }
+  .r-head .sub-desc { font-size: 12px; line-height: 1.8; }
+  .chart-box, .chart-frame { min-width: 300px; }
+  .chart-empty.standalone { min-width: 0; }
+  .native-scale { min-width: 350px; padding-right: 24px; }
+  .actual-outcomes .d-item .d-info { flex-wrap: wrap; gap: 4px; }
+  .actual-outcomes .d-item .d-val { white-space: normal; }
+  .original-section-heading h3 { font-size: 16px; }
+  .bottom-action-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .bottom-action-bar :deep(.el-button) { width: 100%; height: auto; min-height: 42px; padding: 10px 12px; margin: 0 !important; white-space: normal; line-height: 1.6; }
+  .bottom-action-bar :deep(.el-button > span) { white-space: normal; }
+  .model-meta-footer { padding: 24px 18px; margin-top: 24px; }
+  .model-meta-footer h4 { font-size: 15px; line-height: 1.8; }
+  .model-meta-footer .meta-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .input-grid, .dialog-optional .input-grid { grid-template-columns: minmax(0, 1fr); }
+  .input-dialog-actions { justify-content: stretch; }
+  .input-dialog-actions :deep(.el-button) { flex: 1; min-height: 40px; }
+}
+
+
+/* Keep the next page visible for both individual and cohort results. */
+.result-next-step { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 0 0 24px; padding: 20px 24px; border: 1px solid #BFDBFE; border-radius: 14px; background: linear-gradient(110deg, #EFF6FF, #F0FDFA); }
+.result-next-step-copy { min-width: 0; }
+.result-next-step h3 { margin: 0 0 7px; color: #1E3A5F; font-size: 16px; line-height: 1.6; }
+.result-next-step p { margin: 0; color: #64748B; font-size: 12px; line-height: 1.7; }
+.result-next-step > .el-button { flex-shrink: 0; min-height: 44px; }
+@media screen and (max-width: 600px) {
+  .result-next-step { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; }
+  .result-next-step > .el-button { width: 100%; margin: 0; }
+}
 </style>

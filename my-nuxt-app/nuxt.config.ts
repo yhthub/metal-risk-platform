@@ -19,6 +19,7 @@ export default defineNuxtConfig({
 
   css: [
     '~/assets/css/app.css',
+    '~/assets/css/responsive.css',
   ],
 
   future: {

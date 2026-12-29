@@ -13,7 +13,7 @@
       <section class="ranking-pane" aria-label="综合相对预警对象排序">
         <template v-if="warning.status === 'ALERT'">
           <div class="pane-title"><div><h5>综合相对预警对象</h5><p>全部 {{ warning.evaluated_count }} 名可比较对象中，{{ warning.warning_count }} 人达到阈值 {{ thresholdText }}；下图仅截取榜单显示。</p></div><el-select v-model="rankLimit" size="small" style="width: 96px" aria-label="榜单显示人数"><el-option label="Top 10" :value="10" /><el-option label="Top 20" :value="20" /></el-select></div>
-          <div ref="rankRef" class="warning-rank-chart" :style="{ height: rankLimit === 20 ? '480px' : '320px' }"></div>
+          <div class="warning-rank-scroll"><div ref="rankRef" class="warning-rank-chart" :style="{ height: rankLimit === 20 ? '480px' : '320px' }"></div></div>
           <p class="chart-caption">纵轴为规范编号 P-000001 等，按原始文件行固定生成；悬停查看原始编号，展开下方明细可查看 12 项名次。</p>
         </template>
         <div v-else-if="warning.status === 'CLEAR'" class="clear-state">
@@ -41,8 +41,8 @@
     <details class="ranking-details">
       <summary>查看全部对象综合排名与 12 项结局名次（含原编号溯源）</summary>
       <p class="details-note">单项名次按对应方向由需关注端向另一端排列；同值并列平均名次。表格分页仅用于展示，所有对象均已参与完整计算。</p>
-      <div class="ranking-table-scroll"><table><thead><tr><th class="id-column">规范编号 / 原始编号</th><th>综合名次</th><th>综合分 / 100</th><th>状态</th><th v-for="item in outcomeHeaders" :key="item.target">{{ item.label_zh }}<small>{{ item.direction === 'LOW' ? '低值端优先' : '高值端优先' }}</small></th></tr></thead><tbody><tr v-for="row in visibleRows" :key="row.row_number" :class="{ 'warning-row': row.is_warning }"><td class="id-column"><strong>{{ row.display_id }}</strong><small>原 ID：{{ row.person_id }} · 行 {{ row.row_number }}</small></td><td>{{ row.rank ?? '—' }}</td><td class="score-cell">{{ scoreText(row.score) }}</td><td><span class="row-status" :class="row.is_warning ? 'is-warning' : row.status === 'EVALUATED' ? 'is-evaluated' : 'not-evaluated'" :title="row.reason">{{ row.is_warning ? '相对预警' : row.status === 'EVALUATED' ? '未达阈值' : '未评估' }}</span></td><td v-for="item in row.outcomes" :key="item.target" :title="item.reason || item.label_zh"><template v-if="item.rank !== null && item.percentile !== null"><strong>第 {{ scoreText(item.rank) }} 名</strong><small>{{ scoreText(item.value) }} {{ item.unit }}</small><small>百分位 {{ scoreText(item.percentile) }}</small></template><span v-else class="unavailable-value">暂不排名</span></td></tr></tbody></table></div>
-      <div class="ranking-pagination"><span>共 {{ warning.total_records }} 人；全部保留原始编号与未评估原因。</span><el-pagination v-model:current-page="tablePage" :page-size="20" :total="orderedRows.length" layout="total, prev, pager, next" /></div>
+      <div class="ranking-table-scroll" tabindex="0" aria-label="综合排名明细表，可左右滚动"><table><thead><tr><th class="id-column">规范编号 / 原始编号</th><th>综合名次</th><th>综合分 / 100</th><th>状态</th><th v-for="item in outcomeHeaders" :key="item.target">{{ item.label_zh }}<small>{{ item.direction === 'LOW' ? '低值端优先' : '高值端优先' }}</small></th></tr></thead><tbody><tr v-for="row in visibleRows" :key="row.row_number" :class="{ 'warning-row': row.is_warning }"><td class="id-column"><strong>{{ row.display_id }}</strong><small>原 ID：{{ row.person_id }} · 行 {{ row.row_number }}</small></td><td>{{ row.rank ?? '—' }}</td><td class="score-cell">{{ scoreText(row.score) }}</td><td><span class="row-status" :class="row.is_warning ? 'is-warning' : row.status === 'EVALUATED' ? 'is-evaluated' : 'not-evaluated'" :title="row.reason">{{ row.is_warning ? '相对预警' : row.status === 'EVALUATED' ? '未达阈值' : '未评估' }}</span></td><td v-for="item in row.outcomes" :key="item.target" :title="item.reason || item.label_zh"><template v-if="item.rank !== null && item.percentile !== null"><strong>第 {{ scoreText(item.rank) }} 名</strong><small>{{ scoreText(item.value) }} {{ item.unit }}</small><small>百分位 {{ scoreText(item.percentile) }}</small></template><span v-else class="unavailable-value">暂不排名</span></td></tr></tbody></table></div>
+      <div class="ranking-pagination"><span>共 {{ warning.total_records }} 人；全部保留原始编号与未评估原因。</span><el-pagination v-model:current-page="tablePage" :page-size="20" :pager-count="5" :total="orderedRows.length" layout="total, prev, pager, next" /></div>
     </details>
   </article>
 </template>
@@ -146,4 +146,41 @@ onBeforeUnmount(() => { pause(); mounted = false })
 .id-column strong{font-weight:600!important}
 @media(max-width:1200px){.warning-body{grid-template-columns:minmax(0,1.8fr) minmax(250px,1fr);gap:22px}.share-pane{padding-left:22px}.warning-header{gap:20px}.warning-header h4{font-size:16px}}
 @media print{.cohort-warning-card{box-shadow:none}.warning-share-chart{height:232px}.clear-state{background:#f8fdfb}}
+
+@media screen {
+  .header-copy, .pane-title > div, .ranking-pagination { min-width: 0; }
+  .ranking-table-scroll { max-width: 100%; }
+  .ranking-pagination :deep(.el-pagination) { max-width: 100%; flex-wrap: wrap; gap: 8px 4px; }
+  .warning-rank-scroll { max-width: 100%; overflow-x: auto; }
+}
+@media screen and (max-width: 1050px) {
+  .warning-header { gap: 16px; flex-wrap: wrap; }
+  .warning-body { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .share-pane { border-left: 0; border-top: 1px dashed #dbe5ed; padding: 20px 0 0; }
+  .share-counts { margin-top: 12px; }
+  .ranking-pagination { flex-wrap: wrap; gap: 12px; }
+}
+@media screen and (max-width: 600px) {
+  .cohort-warning-card { padding: 17px 14px 16px; }
+  .warning-header { padding-bottom: 16px; gap: 14px; }
+  .warning-header h4 { font-size: 15px; gap: 7px; }
+  .eyebrow { font-size: 9px; letter-spacing: .08em; overflow-wrap: anywhere; }
+  .threshold-control { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .threshold-control input { width: 94px; min-height: 40px; font-size: 16px; }
+  .warning-body { padding-top: 18px; }
+  .pane-title { flex-wrap: wrap; gap: 10px; }
+  .warning-rank-chart { min-width: 320px; }
+  .clear-state, .insufficient-state { min-height: 280px; padding: 22px 4px 12px; }
+  .clear-state h5, .insufficient-state h5 { font-size: 19px; }
+  .clear-metrics { flex-wrap: wrap; gap: 22px; margin: 20px 0; max-width: 100%; padding: 14px 16px; }
+  .clear-metrics strong { font-size: 23px; }
+  .method-strip { gap: 8px; padding: 12px; flex-direction: column; align-items: flex-start; }
+  .scope-badge { white-space: normal; }
+  .share-counts > div { flex-wrap: wrap; gap: 4px 10px; }
+  .ranking-pagination { align-items: flex-start; flex-direction: column; }
+  .ranking-pagination :deep(.el-pagination) { --el-pagination-button-width: 28px; --el-pagination-button-height: 32px; width: 100%; }
+  .ranking-pagination :deep(.el-pagination__total) { flex-basis: 100%; }
+  .excluded-outcomes li, .warning-boundary { overflow-wrap: anywhere; }
+}
+
 </style>

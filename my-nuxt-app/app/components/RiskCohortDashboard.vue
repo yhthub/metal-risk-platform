@@ -14,10 +14,10 @@
     </div>
     <section class="result-card all-records">
       <div class="r-head"><div class="title-group"><h4>完整全群记录与排序</h4><span class="sub-desc">共 {{ result.total_records }} 条均已完成处理。下方仅显示分页，不限制模型计算人群；未出值和跳过的对象仍保留。本表为所选结局的单项排序，综合预警与12项名次见上方合并卡片。</span></div><el-select v-model="tableOrder" size="small" style="width: 160px"><el-option value="rank" label="所选指标估计降序" /><el-option value="source" label="原始文件行顺序" /></el-select></div>
-      <div class="table-scroll"><table><thead><tr><th>单项排序</th><th>规范编号</th><th>原始编号</th><th>原始行号</th><th>年龄 / 性别</th><th>{{ view.label_zh }} / {{ view.unit }}</th><th>状态与原因</th><th>可选个人明细</th></tr></thead><tbody>
+      <div class="table-scroll" tabindex="0" aria-label="群体结果表，可左右滚动"><table><thead><tr><th>单项排序</th><th>规范编号</th><th>原始编号</th><th>原始行号</th><th>年龄 / 性别</th><th>{{ view.label_zh }} / {{ view.unit }}</th><th>状态与原因</th><th>可选个人明细</th></tr></thead><tbody>
         <tr v-for="row in visibleRows" :key="row.record.row_number"><td>{{ row.rank ?? '—' }}</td><td>{{ cohortDisplayId(row.record.row_number) }}</td><td>{{ row.record.person_id }}</td><td>{{ row.record.row_number }}</td><td>{{ row.record.input?.person.age ?? '—' }} 岁 / {{ row.record.input?.person.gender === 'female' ? '女性' : row.record.input?.person.gender === 'male' ? '男性' : '未知' }}</td><td>{{ row.outcome && predictionHasValue(row.outcome) ? formatPredictionNumber(row.outcome.prediction) : '—' }}</td><td :class="!row.record.input ? 'status-skipped' : row.outcome && predictionHasValue(row.outcome) ? 'status-estimated' : 'status-withheld'">{{ recordStatus(row.record, row.outcome) }}</td><td><el-button link type="primary" :disabled="!row.record.input" @click="emit('inspect-person', row.record.row_number)">查看个人明细</el-button></td></tr>
       </tbody></table></div>
-      <div class="table-pagination"><span>模型已处理全部 {{ result.total_records }} 条；当前表格显示 {{ pageStart }}–{{ pageEnd }} 条。</span><el-pagination v-model:current-page="tablePage" v-model:page-size="pageSize" :page-sizes="[20, 50, 100]" :total="tableRows.length" layout="total, sizes, prev, pager, next" /></div>
+      <div class="table-pagination"><span>模型已处理全部 {{ result.total_records }} 条；当前表格显示 {{ pageStart }}–{{ pageEnd }} 条。</span><el-pagination v-model:current-page="tablePage" v-model:page-size="pageSize" :page-sizes="[20, 50, 100]" :pager-count="5" :total="tableRows.length" layout="total, sizes, prev, pager, next" /></div>
     </section>
     <p class="small-note">模型版本 {{ result.model_version }} · 本文件有效输入 {{ result.processed_records }} 人，跳过 {{ result.skipped_records }} 人 · 当次指标估计，非临床诊断或未来发病概率。</p>
   </section>
@@ -80,7 +80,7 @@ onBeforeUnmount(() => { pause(); mounted = false })
 </script>
 
 <style scoped>
-*{box-sizing:border-box}.cohort-dashboard{color:#0f172a}.cohort-banner{display:flex;align-items:center;justify-content:space-between;gap:20px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:24px;margin:24px 0 20px}.cohort-banner h3{margin:0 0 12px;font-size:20px;color:#1e40af}.cohort-banner p{margin:0;font-size:13px;color:#506682;line-height:1.9}.cohort-controls{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:16px}.cohort-controls label{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:600;color:#475569}.cohort-controls>span{color:#94a3b8;font-size:12px}.cohort-boundary{font-size:12px;color:#8191a5;line-height:1.9;margin:0 0 24px}.results-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:24px;margin-bottom:28px}.col-span-2{grid-column:span 2}.col-span-3{grid-column:span 3}.col-span-4{grid-column:span 4}.result-card{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:24px;box-shadow:0 4px 10px #00000005;min-width:0}.border-primary{border-color:#bfdbfe;border-top:4px solid #3b82f6}.r-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;border-bottom:1px solid #f8fafc;padding-bottom:12px}.title-group{display:flex;flex-direction:column;gap:7px}.r-head h4,.prototype-grid h4{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:16px;font-weight:800;color:#0f172a;line-height:1.7}.sub-desc{font-size:12px;color:#64748b;line-height:1.9}.chart-frame{position:relative}.chart-box{width:100%;height:260px}.chart-box.tall{height:320px}.chart-empty{position:absolute;inset:0;padding:28px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.9;color:#94a3b8;background:#f8fafc;border:1px dashed #e2e8f0;border-radius:8px;font-size:12px}.outcome-list{max-height:310px;overflow-y:auto;display:grid;gap:8px}.outcome-row{font:inherit;border:0;background:#f8fafc;border-radius:7px;padding:11px;text-align:left;cursor:pointer}.outcome-row.selected{background:#eff6ff}.outcome-row>div{display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.7}.outcome-row strong{font-weight:600;color:#475569}.outcome-row span{color:#2563eb;white-space:nowrap}.outcome-row small{font-size:10px;color:#94a3b8;display:block;margin-top:6px;line-height:1.8}.stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:4px 0 20px}.stat-grid>div{display:grid;gap:8px}.stat-grid span{font-size:11px;color:#94a3b8}.stat-grid strong{font-size:19px;color:#3f6d92}.reason-list{max-height:160px;overflow-y:auto;margin:0}.reason-list>div{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px dashed #e2e8f0;font-size:11px;line-height:1.8;color:#8b9caf}.reason-list dd{white-space:nowrap;margin:0;color:#607f9a}.small-note{font-size:11px;line-height:1.9;color:#94a3b8}.table-scroll{overflow-x:auto;border:1px solid #e2e8f0;border-radius:7px}table{border-collapse:collapse;width:100%;font-size:12px;text-align:left}th{padding:13px 12px;background:#f1f7fc;color:#587895;white-space:nowrap;font-weight:600}td{padding:14px 12px;border-top:1px solid #e8eff5;color:#627f97;line-height:1.9}td:nth-child(6){max-width:280px;font-size:11px}.table-pagination{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:22px}.table-pagination>span{font-size:11px;color:#94a3b8}.prototype-fold{margin-top:25px}.prototype-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;padding-top:15px}.prototype-empty{height:260px;display:flex;align-items:center;justify-content:center;text-align:center;padding:25px;font-size:12px;line-height:1.9;color:#94a3b8;background:#f8fafc;border:1px dashed #e2e8f0;border-radius:8px;margin-top:18px}@media(max-width:1200px){.results-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.col-span-2,.col-span-3,.col-span-4{grid-column:span 2}.prototype-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{.cohort-controls,.table-pagination,.prototype-fold{display:none}.results-grid{break-inside:auto}.result-card{break-inside:avoid;box-shadow:none}}
+*{box-sizing:border-box}.cohort-dashboard{color:#0f172a}.cohort-banner{display:flex;align-items:center;justify-content:space-between;gap:20px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:24px;margin:24px 0 20px}.cohort-banner h3{margin:0 0 12px;font-size:20px;color:#1e40af}.cohort-banner p{margin:0;font-size:13px;color:#506682;line-height:1.9}.cohort-controls{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:16px}.cohort-controls label{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:600;color:#475569}.cohort-controls>span{color:#94a3b8;font-size:12px}.cohort-boundary{font-size:12px;color:#8191a5;line-height:1.9;margin:0 0 24px}.results-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:24px;margin-bottom:28px}.col-span-2{grid-column:span 2}.col-span-3{grid-column:span 3}.col-span-4{grid-column:span 4}.result-card{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:24px;box-shadow:0 4px 10px #00000005;min-width:0}.border-primary{border-color:#bfdbfe;border-top:4px solid #3b82f6}.r-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;border-bottom:1px solid #f8fafc;padding-bottom:12px}.title-group{display:flex;flex-direction:column;gap:7px}.r-head h4{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0;font-size:16px;font-weight:800;color:#0f172a;line-height:1.7}.sub-desc{font-size:12px;color:#64748b;line-height:1.9}.chart-frame{position:relative}.chart-box{width:100%;height:260px}.chart-box.tall{height:320px}.chart-empty{position:absolute;inset:0;padding:28px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.9;color:#94a3b8;background:#f8fafc;border:1px dashed #e2e8f0;border-radius:8px;font-size:12px}.outcome-list{max-height:310px;overflow-y:auto;display:grid;gap:8px}.outcome-row{font:inherit;border:0;background:#f8fafc;border-radius:7px;padding:11px;text-align:left;cursor:pointer}.outcome-row.selected{background:#eff6ff}.outcome-row>div{display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.7}.outcome-row strong{font-weight:600;color:#475569}.outcome-row span{color:#2563eb;white-space:nowrap}.outcome-row small{font-size:10px;color:#94a3b8;display:block;margin-top:6px;line-height:1.8}.stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:4px 0 20px}.stat-grid>div{display:grid;gap:8px}.stat-grid span{font-size:11px;color:#94a3b8}.stat-grid strong{font-size:19px;color:#3f6d92}.reason-list{max-height:160px;overflow-y:auto;margin:0}.reason-list>div{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px dashed #e2e8f0;font-size:11px;line-height:1.8;color:#8b9caf}.reason-list dd{white-space:nowrap;margin:0;color:#607f9a}.small-note{font-size:11px;line-height:1.9;color:#94a3b8}.table-scroll{overflow-x:auto;border:1px solid #e2e8f0;border-radius:7px}table{border-collapse:collapse;width:100%;font-size:12px;text-align:left}th{padding:13px 12px;background:#f1f7fc;color:#587895;white-space:nowrap;font-weight:600}td{padding:14px 12px;border-top:1px solid #e8eff5;color:#627f97;line-height:1.9}td:nth-child(6){max-width:280px;font-size:11px}.table-pagination{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:22px}.table-pagination>span{font-size:11px;color:#94a3b8}@media(max-width:1200px){.results-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.col-span-2,.col-span-3,.col-span-4{grid-column:span 2}}@media print{.cohort-controls,.table-pagination{display:none}.results-grid{break-inside:auto}.result-card{break-inside:avoid;box-shadow:none}}
 
 /* Original risk palette: colors distinguish sections and model status, not clinical risk. */
 .col-span-6{grid-column:1/-1}
@@ -145,4 +145,45 @@ td:nth-child(2){font-weight:600;color:#476e96;font-variant-numeric:tabular-nums}
 .small-note{color:#8796aa;line-height:1.85}
 @media(max-width:1200px){.stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.r-head{min-height:0}.chart-box{height:320px}}
 @media print{.result-card,.cohort-banner{box-shadow:none}.outcome-list{max-height:none;overflow:visible}}
+
+@media screen {
+  .cohort-dashboard, .cohort-controls, .title-group, .table-pagination { min-width: 0; }
+  .table-scroll { max-width: 100%; }
+  .table-scroll table { min-width: 920px; }
+  .table-pagination :deep(.el-pagination) { max-width: 100%; flex-wrap: wrap; gap: 8px 4px; }
+}
+@media screen and (max-width: 1024px) {
+  .cohort-banner { align-items: flex-start; flex-wrap: wrap; padding: 20px; gap: 12px; }
+  .results-grid { grid-template-columns: minmax(0, 1fr); }
+  .results-grid > [class*="col-span-"] { grid-column: 1 / -1; }
+  .all-records .r-head { align-items: flex-start; flex-wrap: wrap; }
+}
+@media screen and (max-width: 600px) {
+  .cohort-banner { padding: 16px; }
+  .cohort-banner h3 { font-size: 17px; line-height: 1.6; }
+  .cohort-banner p { font-size: 12px; }
+  .cohort-controls { gap: 10px; padding: 14px; }
+  .cohort-controls label { width: 100%; flex-direction: column; align-items: stretch; gap: 8px; }
+  .cohort-controls :deep(.el-select) { width: 100% !important; }
+  .model-results-heading { gap: 8px; margin: 24px 0 16px; }
+  .model-results-heading h3 { font-size: 16px; }
+  .results-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .result-card { padding: 16px; }
+  .r-head h4 { font-size: 14px; }
+  .chart-frame { max-width: 100%; overflow-x: auto; }
+  .chart-box { min-width: 300px; }
+  .outcome-row > div { flex-wrap: wrap; gap: 3px; }
+  .outcome-row span { white-space: normal; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .stat-grid > div { padding: 14px 12px; }
+  .stat-grid strong { font-size: 17px; overflow-wrap: anywhere; }
+  .reason-list > div { gap: 10px; }
+  .reason-list dt { min-width: 0; overflow-wrap: anywhere; }
+  .cohort-exclusions { padding: 12px 14px; }
+  .table-pagination { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .table-pagination :deep(.el-pagination) { --el-pagination-button-width: 28px; --el-pagination-button-height: 32px; width: 100%; }
+  .table-pagination :deep(.el-pagination__total) { flex-basis: 100%; }
+  .table-pagination :deep(.el-pagination__sizes) { flex-basis: 100%; margin: 0; }
+}
+
 </style>

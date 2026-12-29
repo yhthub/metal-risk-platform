@@ -27,9 +27,16 @@ if /i "%RAG_LLM_PROVIDER%"=="ollama" (
     if not defined RAG_TOP_K set "RAG_TOP_K=2"
     if not defined RAG_CANDIDATE_K set "RAG_CANDIDATE_K=8"
 )
-if not defined RAG_RETRIEVAL_MODE set "RAG_RETRIEVAL_MODE=hybrid"
-:: Missing dense runtime is visibly reported as BM25 degradation, not dual-route success.
-if not defined RAG_ALLOW_DEGRADED_RETRIEVAL set "RAG_ALLOW_DEGRADED_RETRIEVAL=true"
+:: Local evidence-pipeline DBs are read-only and queried through their existing FTS indexes.
+:: The Python adapter resolves its D-drive default; no large corpus or encoder is loaded.
+if not defined RAG_RETRIEVAL_BACKEND set "RAG_RETRIEVAL_BACKEND=local_evidence"
+if /i "%RAG_RETRIEVAL_BACKEND%"=="local_evidence" (
+    set "RAG_RETRIEVAL_MODE=bm25"
+    set "RAG_ALLOW_DEGRADED_RETRIEVAL=false"
+) else (
+    if not defined RAG_RETRIEVAL_MODE set "RAG_RETRIEVAL_MODE=hybrid"
+    if not defined RAG_ALLOW_DEGRADED_RETRIEVAL set "RAG_ALLOW_DEGRADED_RETRIEVAL=true"
+)
 if not defined RAG_ALLOW_GENERAL_KNOWLEDGE_FALLBACK set "RAG_ALLOW_GENERAL_KNOWLEDGE_FALLBACK=true"
 if not defined RAG_MAX_CONCURRENT_GENERATIONS set "RAG_MAX_CONCURRENT_GENERATIONS=1"
 if /i "%~1"=="--backend" goto run_backend
@@ -71,6 +78,7 @@ if /i "%~1"=="--check" (
     echo RAG provider: %RAG_LLM_PROVIDER%
     echo RAG model: %RAG_LLM_MODEL%
     echo RAG retrieval: %RAG_RETRIEVAL_MODE% ^(explicit degraded retrieval: %RAG_ALLOW_DEGRADED_RETRIEVAL% ^)
+    echo RAG backend: %RAG_RETRIEVAL_BACKEND%
     echo General-knowledge fallback: %RAG_ALLOW_GENERAL_KNOWLEDGE_FALLBACK%
     echo NHANES model assets: %NHANES_MODEL_ROOT%
     exit /b 0

@@ -141,4 +141,28 @@ const sexGradient = computed(() => {
 .profile-note{font-size:10px;margin-top:20px;padding-top:13px;color:#8796aa}
 @media(max-width:1250px){.demographic-card:nth-child(2){padding-right:16px;border-right:1px solid #e8eef7}.sex-summary{grid-template-columns:126px minmax(0,1fr);gap:20px}.profile-totals{gap:20px}.age-summary small{display:inline-block;margin-left:8px}}
 @media print{.demographic-card{padding:13px}.sex-ring{width:104px;height:104px;padding:14px}.profile-totals{background:#f8fafc}}
+
+@media screen and (max-width: 1024px) {
+  .profile-heading { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+  .profile-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .profile-totals > p { grid-column: 1 / -1; }
+  .total-item:last-of-type { border-right: 0; }
+  .demographic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sex-summary { grid-template-columns: minmax(0, 1fr); }
+}
+@media screen and (max-width: 600px) {
+  .cohort-profile { padding: 18px 16px 14px; }
+  .profile-heading h3 { font-size: 17px; }
+  .scope-tag { white-space: normal; line-height: 1.7; }
+  .profile-totals { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .total-item { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-right: 0; border-bottom: 1px solid #e2eaf4; padding-bottom: 10px; }
+  .total-item strong { font-size: 25px; margin: 0; }
+  .total-item:last-of-type { border-bottom: 0; padding-bottom: 0; }
+  .demographic-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .demographic-card { padding: 16px; }
+  .sex-summary { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .sex-list li { flex-wrap: wrap; }
+  .bar-label { flex-wrap: wrap; gap: 4px 8px; }
+}
+
 </style>

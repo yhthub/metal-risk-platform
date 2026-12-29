@@ -8,7 +8,7 @@
 - 风险模型：接入 NHANES 已训练 CPU XGBoost / CatBoost 模型组；单人指标、原生 SHAP 与输入响应图，整份文件群体计算、基本资料、分布及报告导出。
 - 综合相对预警：规范对象编号、共同有效结局的排名百分位等权合成、整行合并的榜单与占比、可调阈值和红/绿/数据不足三种状态。当前基础输入版 12 项中 7 项提供估计，5 项默认暂不出值。
 - 两种群体演示复用同一批公开 NHANES 20 人和真实模型：普通预设 80 分，预警案例预设 75 分，界面明确说明阈值用途，不伪造预测。
-- 循证问答：保留 BM25、可选 MedCPT 双路与 Ollama / 兼容模型服务适配；能力取决于实际配置和索引。无检索支持的回答明确标注，不把降级路径当成双路成功。
+- 循证问答：Windows 本地默认读取 D 盘原有 evidence-pipeline 三库，以只读 FTS5/BM25 检索，不加载向量模型或扫描大库；Linux 云端继续使用独立部署的检索库。生成仍取决于模型服务配置，无检索支持的回答明确标注。
 - 因果推理、疾病概率和智能干预等其余原型仍保留；没有模型或验证支持的图不会生成虚构结果。
 
 ### 运行本版本
@@ -21,6 +21,7 @@
 
 - [4.1 版本说明](docs/RELEASE_4.1_RISK_MODEL.md)
 - [NHANES 模型接入与运行](docs/NHANES_LOCAL_MODEL.md)
+- [D 盘本地轻量检索配置](docs/LOCAL_EVIDENCE_RETRIEVAL.md)
 - [RAG 本机 Ollama 配置](docs/rag_ollama_local.md)
 - [检索双路与资产复用](docs/rag_hybrid_reuse.md)
 - [单人样本、单位与参考条件](docs/individual_input_reference_contract.md)
