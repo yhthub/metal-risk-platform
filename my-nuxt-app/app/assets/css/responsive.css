@@ -6,16 +6,28 @@ body { margin: 0; }
 .application-root .workspace-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
 .application-root .workspace-heading .back-link { background: none; border: 0; padding: 4px 0; font: inherit; text-decoration: none; }
 .application-root .workspace-heading .divider { color: #d4dee9; }
-.application-root .workspace-heading .page-title-top { color: #233b53; font-size: 16px; font-weight: 700; }
+.application-root .workspace-heading .page-title-top { color: #233b53; font-size: var(--type-subheading); font-weight: var(--weight-bold); }
 @media (min-width: 1025px) {
   .application-root .system-layout .page-container.workflow-page-container { max-width: 1400px; padding: 32px 40px 64px; }
 }
 @media (max-width: 600px) {
   .application-root .workspace-heading { gap: 9px; }
-  .application-root .workspace-heading .page-title-top { display: inline; font-size: 14px; }
-  .application-root .workspace-heading .back-text { font-size: 12px; letter-spacing: 0; }
+  .application-root .workspace-heading .page-title-top { display: inline; font-size: var(--type-subheading); }
+  .application-root .workspace-heading .back-text { font-size: var(--type-caption); letter-spacing: 0; }
 }
-.application-root .system-layout { box-sizing: border-box; }
+.application-root .system-layout {
+  box-sizing: border-box;
+  font-family: var(--font-ui);
+  --el-color-primary: #1d679a;
+  --el-color-primary-dark-2: #174f76;
+  --el-color-primary-light-3: #307ba9;
+  --el-color-primary-light-7: #b7d5e5;
+  --el-color-primary-light-8: #d5e6f0;
+  --el-color-primary-light-9: #edf5fa;
+}
+.application-root .system-layout :where(h1, h2, h3) { text-wrap: pretty; }
+.application-root .system-layout :where(th, td, dd, output) { font-variant-numeric: tabular-nums; }
+.application-root .system-layout :where(button, a, summary) { touch-action: manipulation; }
 .application-root .system-layout > .main-content { min-width: 0; min-height: 0; }
 .el-overlay .el-dialog { max-width: calc(100vw - 24px); }
 .el-overlay .el-drawer { max-width: 100vw; }
@@ -36,14 +48,12 @@ body { margin: 0; }
 }
 @media screen and (max-width: 600px) {
   .application-root .system-layout .ep-header .nav-wrapper { padding: 10px 14px; }
-  .application-root .system-layout .ep-header .nav-left { font-size: 13px; }
-  .application-root .system-layout .ep-header .user-profile { font-size: 12px; gap: 7px; }
+  .application-root .system-layout .ep-header .nav-left { font-size: var(--type-caption); }
+  .application-root .system-layout .ep-header .user-profile { font-size: var(--type-caption); gap: 7px; }
   .application-root .system-layout .ep-header .user-profile .avatar { width: 28px; height: 28px; }
   .application-root .system-layout .el-button { min-height: 36px; }
-  .application-root input:not([type='checkbox']):not([type='radio']),
-  .application-root textarea,
-  .el-overlay input:not([type='checkbox']):not([type='radio']) { font-size: 16px; }
-  .application-root.workspace-shell .system-layout select { font-size: 16px; }
+  /* Keep editable controls at reading size on touch screens, including teleported selects. */
+  :is(.application-root, .el-overlay, .el-popper) :is(input:not([type='checkbox']):not([type='radio']), textarea, select) { font-size: max(16px, var(--type-reading)); }
   .application-root .el-tabs__item { min-height: 44px; }
   .application-root .el-pagination { max-width: 100%; flex-wrap: wrap; gap: 6px; white-space: normal; }
   .el-overlay .el-dialog { padding: 18px; margin-top: 8vh; }

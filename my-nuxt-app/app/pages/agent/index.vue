@@ -6,7 +6,6 @@
         <div class="page-heading">
           <NuxtLink to="/" class="home-link"><el-icon><ArrowLeft /></el-icon> 系统首页</NuxtLink>
           <h1>医学知识问答</h1>
-          <p>查阅医学资料，理解职业暴露与健康相关问题。</p>
         </div>
         <div class="header-actions">
           <button class="service-status" :class="{ available: serviceAvailable, checking: checkingStatus }" :disabled="isGenerating || checkingStatus" title="刷新服务状态" @click="refreshStatus">
@@ -30,69 +29,76 @@
         <el-icon><InfoFilled /></el-icon><span>{{ statusError ? friendlyError(statusError) : '问答服务暂时不可用，请稍后重试。' }}</span><button @click="refreshStatus">重新连接</button>
       </div>
 
-      <div ref="messageListRef" class="conversation-scroll">
-        <div class="conversation-content">
-          <section v-if="!chatHistory.length" class="welcome-panel">
-            <img class="welcome-evidence-art" :src="evidenceIllustration" data-platform-art="medical-qa" width="180" height="120" alt="" decoding="async">
-            <span class="welcome-eyebrow">医学知识助手</span>
+      <div class="qa-workspace" :class="{ 'qa-welcome': !chatHistory.length }">
+        <header v-if="!chatHistory.length" class="welcome-panel">
+          <div>
             <h2>今天想了解什么？</h2>
-            <p>从一个具体问题开始，获得清晰解答，并查看回答引用的资料。</p>
-            <div class="quick-prompts">
-              <button v-for="prompt in quickPrompts" :key="prompt.id" type="button" :class="prompt.id" :disabled="isGenerating" @click="sendQuickPrompt(prompt.question)">
-                <img class="prompt-art" :src="prompt.art" :data-prompt-art="prompt.id" alt="" width="76" height="60">
-                <span class="prompt-label">{{ prompt.label }}</span>
-                <span class="prompt-question">{{ prompt.question }}</span>
-                <span class="prompt-arrow" aria-hidden="true">↗</span>
-              </button>
-            </div>
-          </section>
+            <p>提出职业暴露与健康问题，阅读解答并查阅文献。</p>
+          </div>
+          <img class="welcome-evidence-art" :src="evidenceIllustration" data-platform-art="medical-qa" width="180" height="120" alt="" decoding="async">
+        </header>
 
-          <section v-else class="message-list" aria-label="问答记录" aria-live="polite" aria-relevant="additions text">
-            <article v-for="msg in chatHistory" :key="msg.id" :class="['message', msg.role]" :data-message-id="msg.id"
-              :data-answer-state="msg.role === 'assistant' ? msg.error ? 'error' : msg.loading ? msg.partialContent ? 'streaming' : 'pending' : 'completed' : undefined">
-              <div class="message-body" :class="{ 'pending-body': msg.loading && !msg.partialContent }">
-                <div v-if="msg.role === 'assistant' && (!msg.loading || msg.partialContent)" class="assistant-heading">
-                  <RagAvatar role="assistant" class="assistant-avatar" />
-                  <div class="message-label">医学知识助手</div>
-                </div>
-                <div v-else-if="msg.role === 'user'" class="message-label">你</div>
-                <RagPending v-if="msg.loading && !msg.partialContent" />
-                <template v-else-if="msg.loading">
-                  <p class="stream-status" data-stream-status role="status"><span class="stream-status-dot" aria-hidden="true" />{{ msg.streamPhase === 'validating' ? '正在整理回答与引用' : '正在生成回答' }}<span>内容尚未完成，参考资料将在完成后显示</span></p>
-                  <div class="streaming-answer" data-streaming-answer aria-live="off"><RagAnswer :content="msg.partialContent || ''" :citation-ids="[]" /></div>
-                </template>
-                <div v-else-if="msg.error" class="answer-error" role="alert">
-                  <strong>这次回答未能完成</strong><p>{{ friendlyError(msg.error) }}</p><button @click="retryQuestion(msg)">重新提问 <span aria-hidden="true">↗</span></button>
-                </div>
-                <template v-else-if="msg.role === 'assistant'">
-                  <p v-if="isGeneralKnowledgeAnswer(msg)" class="general-answer-notice" role="note"><el-icon><InfoFilled /></el-icon>{{ generalAnswerNotice }}</p>
-                  <p v-for="notice in answerNotices(msg)" :key="notice" class="answer-notice" role="note"><el-icon><InfoFilled /></el-icon>{{ notice }}</p>
-                  <RagAnswer :content="answerContent(msg)" :citation-ids="citationIds(msg)" @citation="openCitation(msg, $event)" />
-                  <div class="answer-actions">
-                    <button v-if="referenceCards(msg).length" class="references-button" @click="openEvidenceDrawer(msg)"><el-icon><Collection /></el-icon>参考资料 <span>{{ referenceCards(msg).length }}</span><el-icon><ArrowRight /></el-icon></button>
-                    <button class="copy-answer" :disabled="!msg.content" @click="copyText(msg.content)"><el-icon><DocumentCopy /></el-icon>复制</button>
+        <div v-if="chatHistory.length" ref="messageListRef" class="conversation-scroll">
+          <div class="conversation-content">
+            <section class="message-list" aria-label="问答记录" aria-live="polite" aria-relevant="additions text">
+              <article v-for="msg in chatHistory" :key="msg.id" :class="['message', msg.role]" :data-message-id="msg.id"
+                :data-answer-state="msg.role === 'assistant' ? msg.error ? 'error' : msg.loading ? msg.partialContent ? 'streaming' : 'pending' : 'completed' : undefined">
+                <div class="message-body" :class="{ 'pending-body': msg.loading && !msg.partialContent }">
+                  <div v-if="msg.role === 'assistant' && (!msg.loading || msg.partialContent)" class="assistant-heading">
+                    <RagAvatar role="assistant" class="assistant-avatar" />
+                    <div class="message-label">医学知识助手</div>
                   </div>
-                </template>
-                <div v-else class="user-text">{{ msg.content }}</div>
-              </div>
-              <RagAvatar v-if="msg.role === 'user'" role="user" class="user-avatar" />
-            </article>
-          </section>
+                  <div v-else-if="msg.role === 'user'" class="message-label">你</div>
+                  <RagPending v-if="msg.loading && !msg.partialContent" />
+                  <template v-else-if="msg.loading">
+                    <p class="stream-status" data-stream-status role="status"><span class="stream-status-dot" aria-hidden="true" />{{ msg.streamPhase === 'validating' ? '正在整理回答与引用' : '正在生成回答' }}<span>内容尚未完成，参考资料将在完成后显示</span></p>
+                    <div class="streaming-answer" data-streaming-answer aria-live="off"><RagAnswer :content="msg.partialContent || ''" :citation-ids="[]" /></div>
+                  </template>
+                  <div v-else-if="msg.error" class="answer-error" role="alert">
+                    <strong>这次回答未能完成</strong><p>{{ friendlyError(msg.error) }}</p><button @click="retryQuestion(msg)">重新提问 <span aria-hidden="true">↗</span></button>
+                  </div>
+                  <template v-else-if="msg.role === 'assistant'">
+                    <p v-if="isGeneralKnowledgeAnswer(msg)" class="general-answer-notice" role="note"><el-icon><InfoFilled /></el-icon>{{ generalAnswerNotice }}</p>
+                    <p v-for="notice in answerNotices(msg)" :key="notice" class="answer-notice" role="note"><el-icon><InfoFilled /></el-icon>{{ notice }}</p>
+                    <RagAnswer :content="answerContent(msg)" :citation-ids="citationIds(msg)" @citation="openCitation(msg, $event)" />
+                    <div class="answer-actions">
+                      <button v-if="referenceCards(msg).length" class="references-button" @click="openEvidenceDrawer(msg)"><el-icon><Collection /></el-icon>参考资料 <span>{{ referenceCards(msg).length }}</span><el-icon><ArrowRight /></el-icon></button>
+                      <button class="copy-answer" :disabled="!msg.content" @click="copyText(msg.content)"><el-icon><DocumentCopy /></el-icon>复制</button>
+                    </div>
+                  </template>
+                  <div v-else class="user-text">{{ msg.content }}</div>
+                </div>
+                <RagAvatar v-if="msg.role === 'user'" role="user" class="user-avatar" />
+              </article>
+            </section>
+          </div>
         </div>
-      </div>
 
-      <footer class="composer-area">
-        <div class="composer-wrap">
-          <section class="composer" aria-label="输入问题">
-            <textarea ref="inputRef" v-model="userInput" placeholder="例如：铅暴露与高血压" :disabled="isGenerating" :maxlength="2000" rows="2" aria-label="医学问题" @keydown="handleInputKeydown" />
-            <div class="composer-actions">
-              <small class="keyboard-hint">Enter 发送 · Shift + Enter 换行</small>
-              <div class="send-actions"><small v-if="userInput.length">{{ userInput.length }}/2000</small><el-button type="primary" :loading="isGenerating" :disabled="!userInput.trim() || !canSend" @click="sendMessage"><el-icon v-if="!isGenerating"><Position /></el-icon>{{ isGenerating ? '回答中' : '发送' }}</el-button></div>
-            </div>
-          </section>
-          <p class="privacy-note">回答仅供健康信息参考，不替代专业诊疗建议；请勿输入个人敏感信息</p>
-        </div>
-      </footer>
+        <footer class="composer-area">
+          <div class="composer-wrap">
+            <section class="composer" aria-label="输入问题">
+              <textarea ref="inputRef" v-model="userInput" placeholder="例如：铅暴露与高血压" :disabled="isGenerating" :maxlength="2000" rows="2" aria-label="医学问题" @keydown="handleInputKeydown" />
+              <div class="composer-actions">
+                <small class="keyboard-hint">Enter 发送 · Shift + Enter 换行</small>
+                <div class="send-actions"><small v-if="userInput.length">{{ userInput.length }}/2000</small><el-button type="primary" :loading="isGenerating" :disabled="!userInput.trim() || !canSend" @click="sendMessage"><el-icon v-if="!isGenerating"><Position /></el-icon>{{ isGenerating ? '回答中' : '发送' }}</el-button></div>
+              </div>
+            </section>
+            <p class="privacy-note">回答仅供健康信息参考，不替代专业诊疗建议；请勿输入个人敏感信息</p>
+          </div>
+        </footer>
+
+        <section v-if="!chatHistory.length" class="prompt-library" aria-labelledby="prompt-heading">
+          <h3 id="prompt-heading">从这些问题开始</h3>
+          <div class="quick-prompts">
+            <button v-for="prompt in quickPrompts" :key="prompt.id" type="button" :class="prompt.id" :disabled="isGenerating" @click="sendQuickPrompt(prompt.question)">
+              <img class="prompt-art" :src="prompt.art" :data-prompt-art="prompt.id" alt="" width="76" height="60">
+              <span class="prompt-label">{{ prompt.label }}</span>
+              <span class="prompt-question">{{ prompt.question }}</span>
+              <el-icon class="prompt-arrow" aria-hidden="true"><ArrowRight /></el-icon>
+            </button>
+          </div>
+        </section>
+      </div>
 
       <el-drawer v-model="evidenceDrawerVisible" title="参考资料" size="min(600px, 100vw)" destroy-on-close @opened="scrollToReference">
         <div class="reference-drawer">
@@ -398,123 +404,131 @@ onBeforeUnmount(interruptGeneration)
 
 <style scoped>
 :global(.application-root > .agent-chat-page ~ .public-demo-note) { display: none; }
-.system-layout { --chat-width: 1280px; --chat-gutter: clamp(20px, 2.5vw, 48px); display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: #f7f9fc; color: #263c54; font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.system-layout { --chat-width: 1280px; --chat-gutter: clamp(20px, 2.5vw, 48px); display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: #f7f9fc; color: #263c54; font-family: var(--font-ui); }
 .system-layout :deep(.sidebar) { height: 100%; overflow-y: auto; }
 .main-content { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .page-header { flex-shrink: 0; display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 18px 32px 17px; border-bottom: 1px solid #e7edf4; background: #fff; }
-.home-link { display: inline-flex; align-items: center; gap: 5px; color: #8190a3; text-decoration: none; font-size: 12px; margin-bottom: 9px; }
+.home-link { display: inline-flex; align-items: center; gap: 5px; color: #566b7f; text-decoration: none; font-size: var(--type-caption); margin-bottom: 9px; }
 .home-link:hover { color: #2578b6; }
-.page-heading h1 { margin: 0; color: #233a53; font-size: 23px; font-weight: 650; letter-spacing: .04em; }
-.page-heading p { margin: 7px 0 0; font-size: 13px; line-height: 1.6; color: #7c8ca0; }
+.page-heading h1 { margin: 0; color: #1e3045; font-size: var(--type-title); font-weight: var(--weight-bold); letter-spacing: -.015em; line-height: var(--leading-heading); }
+.page-heading p { margin: 7px 0 0; font-size: var(--type-body); line-height: var(--leading-body); color: #586a7e; }
 .header-actions { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }
-.service-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 0; border: 0; background: none; font-size: 12px; color: #8994a3; cursor: pointer; white-space: nowrap; }
+.service-status { display: inline-flex; align-items: center; gap: 7px; padding: 6px 0; border: 0; background: none; font: inherit; font-size: var(--type-caption); color: #667386; cursor: pointer; white-space: nowrap; }
 .service-status:disabled { cursor: default; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #a7b2bf; }
 .service-status.available { color: #528075; }
 .available .status-dot { background: #60a58e; }
-.new-chat { border-radius: 9px; height: 36px; color: #397da9; border-color: #dce6ef; }
+.new-chat { border-radius: 9px; height: 36px; color: #397da9; border-color: #dce6ef; font-size: var(--type-control); font-weight: var(--weight-medium); }
 .new-chat .el-icon { margin-right: 6px; }
-.access-settings { flex-shrink: 0; background: #fff; padding: 8px 36px; border-bottom: 1px solid #e8eef5; color: #7c8ca0; font-size: 12px; }
+.access-settings { flex-shrink: 0; background: #fff; padding: 8px 36px; border-bottom: 1px solid #e8eef5; color: #7c8ca0; font-size: var(--type-caption); }
 .access-settings summary { width: fit-content; cursor: pointer; }
 .access-key-row { display: flex; align-items: center; gap: 10px; max-width: 640px; padding: 12px 0 4px; }
 .access-key-row label { white-space: nowrap; }
-.service-notice { flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px; font-size: 12px; line-height: 1.6; background: #fff8ed; color: #98713e; }
+.service-notice { flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px; font-size: var(--type-caption); line-height: var(--leading-body); background: #fff8ed; color: #815b2c; }
 .service-notice button { padding: 0; border: 0; background: transparent; color: #967039; text-decoration: underline; white-space: nowrap; cursor: pointer; }
 .conversation-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: #cfdae7 transparent; }
 .conversation-content { box-sizing: border-box; width: 100%; max-width: calc(var(--chat-width) + var(--chat-gutter) + var(--chat-gutter)); margin: 0 auto; padding: 24px var(--chat-gutter) 28px; }
-.welcome-panel { max-width: 780px; margin: min(6vh, 64px) auto 20px; text-align: center; }
-.welcome-evidence-art { display: block; width: clamp(136px, 14vw, 180px); height: auto; margin: 0 auto 10px; pointer-events: none; }
-@media (max-width: 600px), (max-height: 700px) {
-  .welcome-evidence-art { width: 92px; margin-bottom: 4px; }
+.qa-workspace { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.qa-welcome {
+  --start-width: 880px;
+  overflow: auto;
+  padding: clamp(28px, 8vh, 100px) var(--chat-gutter) 32px;
 }
-.welcome-eyebrow { font-size: 12px; color: #7b9cb8; letter-spacing: .18em; }
-.welcome-panel h2 { margin: 13px 0 14px; color: #284766; font-size: 29px; font-weight: 600; letter-spacing: .04em; }
-.welcome-panel > p { margin: 0 auto; font-size: 14px; line-height: 1.8; color: #7b8da2; text-wrap: balance; }
-.quick-prompts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin-top: 36px; text-align: left; }
+.qa-welcome > * { box-sizing: border-box; width: 100%; max-width: var(--start-width); margin-inline: auto; flex: none; }
+.welcome-panel { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.welcome-panel h2 { margin: 0; color: #182c41; font-size: var(--type-section); font-weight: var(--weight-bold); letter-spacing: -.015em; line-height: var(--leading-heading); }
+.welcome-panel p { margin: 12px 0 0; color: #506278; font-size: var(--type-body); line-height: var(--leading-body); }
+.welcome-evidence-art { display: block; width: clamp(86px, 12vw, 135px); height: auto; }
+.qa-welcome .composer-area { padding: 0; margin-top: 22px; background: none; }
+.qa-welcome .composer { padding: 20px; border-radius: 16px; }
+.qa-welcome .privacy-note { text-align: left; margin-top: 10px; color: #637184; }
+.prompt-library { margin-top: clamp(26px, 4.8vh, 48px); }
+.prompt-library h3 { margin: 0 0 12px; color: #33465a; font-size: var(--type-subheading); font-weight: var(--weight-semibold); line-height: var(--leading-heading); }
+.quick-prompts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
 .quick-prompts button {
-  --prompt-color: #44749a;
-  --prompt-tint: #edf5ff;
+  --prompt-color: #275e8e;
+  --prompt-tint: #eaf2fa;
   display: grid;
-  grid-template-columns: auto minmax(0,1fr) auto;
-  grid-template-areas: 'art label label' 'question question arrow';
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'art label' 'question arrow';
   align-items: center;
-  align-content: space-between;
-  gap: 12px;
-  min-height: 138px;
-  padding: 17px 18px;
-  border: 1px solid #dbe6ed;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #fff 52%, var(--prompt-tint));
-  color: #284763;
+  gap: 14px 8px;
+  min-width: 0;
+  min-height: 132px;
+  padding: 14px 17px 18px;
+  border: 1px solid #d5dfe7;
+  border-radius: 13px;
+  background: linear-gradient(170deg, var(--prompt-tint) -22%, #fff 65%);
+  color: #1d344c;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color .18s, transform .18s, box-shadow .18s;
+  transition: border-color .18s, box-shadow .18s, transform .18s;
 }
-.quick-prompts .kidney-study { --prompt-color: #426f75; --prompt-tint: #f2f7f7; }
-.quick-prompts .mixed-metals { --prompt-color: #4c667f; --prompt-tint: #f3f5f8; }
-.quick-prompts button:hover { transform: translateY(-2px); border-color: var(--prompt-color); box-shadow: 0 8px 22px #315c8410; }
-.prompt-art { grid-area: art; display: block; width: clamp(58px,5.6vw,76px); height: 60px; object-fit: contain; object-position: left center; }
-.prompt-label { grid-area: label; color: var(--prompt-color); font-size: 12px; line-height: 1.5; font-weight: 550; }
-.prompt-question { grid-area: question; font-size: 15px; line-height: 1.5; font-weight: 600; text-wrap: balance; }
-.prompt-arrow { grid-area: arrow; justify-self: end; color: var(--prompt-color); font-size: 17px; line-height: 1; }
+.quick-prompts .kidney-study { --prompt-color: #23675d; --prompt-tint: #e7f4ed; }
+.quick-prompts .mixed-metals { --prompt-color: #58598b; --prompt-tint: #eeedf8; }
+.quick-prompts button:hover { transform: translateY(-2px); border-color: var(--prompt-color); box-shadow: 0 5px 16px #20374f0d; }
+.prompt-art { grid-area: art; display: block; width: 68px; height: 54px; object-fit: contain; object-position: left center; }
+.prompt-label { grid-area: label; align-self: start; color: var(--prompt-color); font-size: var(--type-caption); font-weight: var(--weight-medium); line-height: 1.5; }
+.prompt-question { grid-area: question; font-size: var(--type-subheading); line-height: 1.5; font-weight: var(--weight-semibold); }
+.prompt-arrow { grid-area: arrow; justify-self: end; color: var(--prompt-color); font-size: 16px; }
 .message-list { display: flex; flex-direction: column; gap: 22px; padding: 0 0 4px; }
 .message { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .assistant-heading { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; }
 .assistant-avatar { --rag-avatar-size: 34px; --rag-avatar-radius: 11px; }
 .user-avatar { --rag-avatar-size: 34px; --rag-avatar-radius: 11px; margin-top: 23px; }
 .message-body { min-width: 0; flex: 1; }
-.message-label { font-size: 12px; font-weight: 500; color: #7b8c9e; }
+.message-label { font-size: var(--type-caption); font-weight: var(--weight-medium); color: #536a7b; }
 .message.user { justify-content: flex-end; }
 .user .message-body { max-width: min(78%, 880px); flex: 0 1 auto; }
 .user .message-label { text-align: right; margin: 0 4px 8px; }
-.user-text { background: #eaf2fb; color: #325574; padding: 12px 18px; border: 1px solid #deebf5; border-radius: 15px 4px 15px 15px; line-height: 1.85; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.general-answer-notice, .answer-notice { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 15px; color: #9a7747; background: #fbf4e9; border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.7; }
+.user-text { background: #eaf2fb; color: #325574; padding: 12px 18px; border: 1px solid #deebf5; border-radius: 15px 4px 15px 15px; line-height: var(--leading-body); font-size: var(--type-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.general-answer-notice, .answer-notice { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 15px; color: #9a7747; background: #fbf4e9; border-radius: 8px; padding: 10px 12px; font-size: var(--type-caption); line-height: var(--leading-body); }
 .general-answer-notice .el-icon, .answer-notice .el-icon { margin-top: 4px; flex-shrink: 0; }
 .answer-notice { background: #edf3f9; color: #6e849c; }
 .answer-error { padding: 17px 19px; border-radius: 12px; background: #fff4f1; color: #a56856; }
-.answer-error strong { font-size: 14px; font-weight: 500; }
-.answer-error p { font-size: 13px; line-height: 1.8; margin: 9px 0 12px; }
-.answer-error button { border: 0; background: none; color: #a56856; font-size: 12px; padding: 0; cursor: pointer; }
+.answer-error strong { font-size: var(--type-subheading); font-weight: var(--weight-semibold); }
+.answer-error p { font-size: var(--type-body); line-height: var(--leading-body); margin: 9px 0 12px; }
+.answer-error button { border: 0; background: none; color: #a56856; font-size: var(--type-control); padding: 0; cursor: pointer; }
 .streaming-answer { overflow-wrap: anywhere; line-height: 1.85; }
-.stream-status { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 14px; color: #4d8198; font-size: 12px; line-height: 1.7; }
-.stream-status > span:last-child { color: #8799aa; font-size: 11px; }
+.stream-status { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0 0 14px; color: #4d8198; font-size: var(--type-caption); line-height: var(--leading-body); }
+.stream-status > span:last-child { color: #5d7483; font-size: var(--type-note); }
 .stream-status-dot { width: 5px; height: 5px; flex: none; border-radius: 50%; background: #6b9ca9; }
 .answer-actions { display: flex; align-items: center; gap: 18px; margin-top: 19px; }
-.answer-actions button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; font-size: 12px; color: #8b9bae; padding: 4px 0; cursor: pointer; }
-.answer-actions .references-button { color: #5787af; }
-.references-button > span { background: #e9f1f9; border-radius: 4px; padding: 1px 5px; margin-left: 1px; font-size: 11px; }
+.answer-actions button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; font-size: var(--type-control); color: #516a7e; padding: 4px 0; cursor: pointer; }
+.answer-actions .references-button { color: #5787af; font-weight: var(--weight-semibold); }
+.references-button > span { background: #e9f1f9; border-radius: 4px; padding: 1px 5px; margin-left: 1px; font-size: var(--type-note); }
 .composer-area { flex-shrink: 0; padding: 8px var(--chat-gutter) 12px; background: linear-gradient(0deg,#f7f9fc 80%,#f7f9fc00); }
 .composer-wrap { width: 100%; max-width: var(--chat-width); margin: 0 auto; }
 .composer { padding: 13px 17px 11px; border: 1px solid #dbe6f1; border-radius: 16px; background: #fff; box-shadow: 0 5px 24px #3e668d08; transition: border-color .18s, box-shadow .18s; }
 .composer:focus-within { border-color: #99bfdc; box-shadow: 0 4px 22px #3e668d0e; }
-.composer textarea { display: block; width: 100%; padding: 0; min-height: 46px; max-height: 180px; resize: vertical; box-sizing: border-box; border: 0; outline: none; background: transparent; color: #334d67; font: inherit; font-size: 14px; line-height: 1.8; }
-.composer textarea::placeholder { color: #a1afbf; }
+.composer textarea { display: block; width: 100%; padding: 0; min-height: 46px; max-height: 180px; resize: vertical; box-sizing: border-box; border: 0; outline: none; background: transparent; color: #334d67; font: inherit; font-size: 1rem; line-height: var(--leading-body); }
+.composer textarea::placeholder { color: #617588; }
 .composer-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 9px; }
-.composer-actions small { color: #a2aebc; font-size: 11px; }
+.composer-actions small { color: #617184; font-size: var(--type-note); }
 .send-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-left: auto; }
-.send-actions .el-button { height: 34px; border-radius: 9px; padding: 0 18px; font-size: 13px; }
+.send-actions .el-button { height: 34px; border-radius: 9px; padding: 0 18px; font-size: var(--type-control); }
 .send-actions .el-icon { margin-right: 5px; }
-.privacy-note { margin: 9px 0 0; text-align: center; font-size: 10px; line-height: 1.7; color: #9ba8b8; }
+.privacy-note { margin: 9px 0 0; text-align: center; font-size: var(--type-note); line-height: var(--leading-body); color: #566b7c; }
 .reference-drawer { padding: 0 5px 24px; }
-.drawer-note { margin: 0 0 22px; color: #8898aa; font-size: 12px; line-height: 1.9; }
+.drawer-note { margin: 0 0 22px; color: #536779; font-size: var(--type-caption); line-height: var(--leading-body); }
 .reference-card { padding: 20px; margin-bottom: 16px; border: 1px solid #e4ebf2; border-radius: 13px; background: #fff; scroll-margin-top: 20px; }
 .reference-card.selected { border-color: #94bede; background: #f8fbff; }
-.reference-heading { display: flex; align-items: center; gap: 9px; color: #8295a9; font-size: 11px; }
-.citation-badge { background: #e8f1fb; color: #4a82af; border-radius: 5px; padding: 3px 6px; font-size: 11px; }
-.reference-card h3 { margin: 13px 0 9px; font-size: 15px; line-height: 1.75; color: #385773; font-weight: 600; overflow-wrap: anywhere; }
-.reference-identifier { font-size: 11px; line-height: 1.7; color: #92a1b0; overflow-wrap: anywhere; }
-.reference-excerpt { margin: 14px 0; color: #62758b; line-height: 1.9; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.source-link { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; color: #4882b0; font-size: 12px; }
+.reference-heading { display: flex; align-items: center; gap: 9px; color: #546b7d; font-size: var(--type-caption); }
+.citation-badge { background: #e8f1fb; color: #4a82af; border-radius: 5px; padding: 3px 6px; font-size: var(--type-caption); font-weight: var(--weight-medium); }
+.reference-card h3 { margin: 13px 0 9px; font-size: var(--type-subheading); line-height: var(--leading-heading); color: #385773; font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.reference-identifier { font-size: var(--type-note); line-height: var(--leading-body); color: #5d6e7d; overflow-wrap: anywhere; }
+.reference-excerpt { margin: 14px 0; color: #42596d; line-height: 1.75; font-size: var(--type-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.source-link { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; color: #4882b0; font-size: var(--type-control); }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #78a6cf; outline-offset: 4px; }
-.page-header { position: relative; background: linear-gradient(110deg, #fff 66%, #f5faff); }
-.page-header::after { content: ''; position: absolute; height: 1px; bottom: -1px; left: 0; right: 0; background: linear-gradient(90deg, #cee1f3, #d9ece9 55%, #e7edf4); pointer-events: none; }
-.page-heading h1::before { content: ''; display: inline-block; width: 4px; height: 19px; margin-right: 10px; border-radius: 3px; vertical-align: -1px; background: linear-gradient(#629cc8, #77b7ba); }
-.conversation-scroll { background-image: radial-gradient(ellipse 360px 250px at 84% 8%, #dff2ef66, transparent 78%), radial-gradient(ellipse 440px 280px at 14% 2%, #e4eefb80, transparent 80%); background-repeat: no-repeat; }
-.welcome-eyebrow { display: inline-flex; align-items: center; gap: 12px; }
-.welcome-eyebrow::before, .welcome-eyebrow::after { content: ''; width: 22px; height: 1px; background: linear-gradient(90deg, transparent, #bdcfe0); }
-.welcome-eyebrow::after { transform: rotate(180deg); }
-.assistant .message-body { padding: 22px 28px 20px; font-size: 15px; border: 1px solid #e0e9f2; border-radius: 18px; background: linear-gradient(145deg, #fff, #fcfdff); box-shadow: 0 4px 18px #2c5c8205; }
+.assistant .message-body {
+  padding: clamp(18px, 2.2vw, 32px);
+  border: 1px solid #dce4eb;
+  border-radius: 16px;
+  background: white;
+  color: #27384b;
+  font-size: 1rem;
+}
 .assistant .message-body.pending-body {
   flex: 0 1 auto;
   max-width: 100%;
@@ -522,51 +536,66 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
   padding: 12px 18px 12px 14px;
   border-radius: 15px;
 }
-.assistant .message-label { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 13px; color: #537793; font-weight: 600; }
-.assistant .message-label::after { content: ''; width: 34px; height: 1px; background: linear-gradient(90deg, #d1e1ef, transparent); }
-.user-text { background: linear-gradient(125deg, #eaf2fc, #e9f4f8); box-shadow: inset 0 1px 0 #ffffff8c; }
-.answer-actions { padding-top: 12px; border-top: 1px solid #edf2f7; }
-.composer { position: relative; border-color: #d5e4f0; box-shadow: 0 5px 24px #3e668d0b; }
-.composer::before { content: ''; position: absolute; left: 18px; right: 18px; top: 0; height: 1px; background: linear-gradient(90deg, transparent, #a7c8e3, #b5dcd4, transparent); pointer-events: none; }
-.send-actions .el-button:not(.is-disabled) { background: linear-gradient(110deg, #3484bc, #3e98ab); border-color: transparent; box-shadow: 0 3px 8px #4d8eac19; }
-@media (max-width: 1200px) { .page-header { padding: 18px 26px; } .header-actions { gap: 14px; } .conversation-content { padding-top: 24px; padding-bottom: 20px; } .quick-prompts { gap: 10px; } .quick-prompts button { padding: 15px; } }
-@media (max-width: 900px) { .welcome-panel { margin-top: 5vh; } }
-@media (max-width: 600px) { .system-layout { --chat-gutter: 14px; } .page-header { align-items: flex-start; gap: 12px; padding: 17px 18px; } .home-link { margin-bottom: 10px; font-size: 11px; } .page-heading h1 { font-size: 20px; } .page-heading p { max-width: 220px; font-size: 11px; margin-top: 7px; } .header-actions { flex-direction: column; align-items: flex-end; gap: 12px; } .service-status { font-size: 10px; gap: 5px; } .new-chat { height: 30px; font-size: 11px; padding: 0 10px; } .access-settings { padding: 7px 18px; } .access-key-row { flex-wrap: wrap; gap: 8px; } .access-key-row .el-input { width: calc(100% - 70px); } .conversation-content { padding: 18px var(--chat-gutter); } .welcome-panel { margin: 18px auto 6px; } .welcome-panel h2 { font-size: 24px; margin: 11px 0; } .welcome-panel > p { font-size: 12px; padding: 0 16px; } .quick-prompts { grid-template-columns: 1fr; gap: 9px; margin-top: 25px; } .message-list { gap: 18px; } .message { gap: 9px; } .assistant-avatar, .user-avatar { --rag-avatar-size: 29px; --rag-avatar-radius: 10px; } .user-avatar { margin-top: 20px; } .assistant-heading { gap: 9px; margin-bottom: 14px; } .message-label { font-size: 11px; } .user .message-body { max-width: calc(100% - 38px); } .user-text { padding: 12px 15px; font-size: 13px; } .composer-area { padding: 7px var(--chat-gutter) max(10px, env(safe-area-inset-bottom)); } .composer { padding: 12px 13px 10px; border-radius: 13px; } .composer textarea { min-height: 47px; font-size: 16px; } .keyboard-hint { display: none; } .privacy-note { margin: 9px 5px 0; font-size: 9px; } .general-answer-notice, .answer-notice { font-size: 11px; } .reference-card { padding: 16px; } }
-@media (prefers-reduced-motion: reduce) { .conversation-scroll { scroll-behavior: auto; } .quick-prompts button { transition: none; } .quick-prompts button:hover { transform: none; } }
-@media (max-width: 600px) { .page-heading h1::before { height: 16px; width: 3px; margin-right: 8px; } .conversation-scroll { background-size: 100% 380px; } .assistant .message-body { padding: 16px 16px 15px; border-radius: 15px; font-size: 14px; } .assistant .message-label { margin: 0; font-size: 12px; } .answer-actions { padding-top: 10px; margin-top: 15px; } }
-
-@media screen and (max-width: 1024px) {
-  .page-header { padding: 16px 22px; }
-  .welcome-panel { margin-top: 26px; }
-  .quick-prompts { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.assistant .message-label { display: flex; align-items: center; gap: 12px; margin: 0; font-size: var(--type-caption); color: #537793; font-weight: var(--weight-semibold); }
+.answer-actions { padding-top: 14px; border-top: 1px solid #e0e7ed; }
+.answer-actions .references-button { min-height: 36px; color: #215d87; font-weight: var(--weight-semibold); }
+.copy-answer { margin-left: auto; }
+.composer { border-color: #cad8e3; box-shadow: 0 4px 18px #253d5310; }
+.send-actions .el-button:not(.is-disabled) { background: #215e91; border-color: #215e91; }
+.send-actions .el-button:not(.is-disabled):hover { background: #15466d; }
+@media (max-width: 1024px) {
+  .page-header { padding: 14px 20px; }
+  .header-actions { gap: 12px; }
+  .qa-welcome { padding-top: clamp(26px, 5vh, 58px); }
 }
-@media screen and (max-width: 600px) {
-  .page-header { padding: 12px 14px; gap: 10px; }
+@media (max-width: 600px) {
+  .system-layout { --chat-gutter: 14px; }
+  .page-header { gap: 8px; padding: 12px var(--chat-gutter); }
   .page-heading { min-width: 0; }
-  .page-heading h1 { font-size: 18px; }
-  .page-heading p { max-width: 190px; }
-  .home-link { margin-bottom: 6px; }
-  .header-actions { flex-shrink: 0; gap: 6px; }
-  .quick-prompts { grid-template-columns: 1fr; }
+  .home-link { margin-bottom: 5px; font-size: var(--type-caption); color: #566b7f; }
+  .header-actions { gap: 9px; }
+  .new-chat { padding-inline: 9px; }
+  .service-status { min-height: 36px; }
+  .access-settings { padding: 7px var(--chat-gutter); font-size: var(--type-caption); }
+  .access-key-row { flex-wrap: wrap; }
+  .access-key-row .el-input { width: calc(100% - 70px); }
+  .welcome-panel { gap: 10px; }
+  .welcome-panel p { margin-top: 7px; }
+  .welcome-evidence-art { width: clamp(57px, 17vw, 86px); }
+  .qa-welcome .composer { padding: 14px; }
+  .quick-prompts { grid-template-columns: 1fr; gap: 8px; }
   .quick-prompts button {
+    grid-template-columns: 58px minmax(0, 1fr) auto;
     grid-template-areas: 'art label arrow' 'art question arrow';
-    align-content: center;
-    gap: 3px 14px;
-    min-height: 78px;
-    padding: 11px 16px;
-    border-radius: 12px;
+    gap: 2px 12px;
+    min-height: 74px;
+    padding: 10px 14px;
   }
-  .prompt-art { width: 58px; height: 50px; }
-  .prompt-label { align-self: end; font-size: 11px; }
-  .prompt-question { align-self: start; font-size: 14px; }
-  .service-status { min-height: 32px; }
-  .composer-area { flex-shrink: 0; }
+  .prompt-art { width: 55px; height: 48px; }
+  .prompt-label { align-self: end; }
+  .prompt-question { align-self: start; }
+  .conversation-content { padding: 16px var(--chat-gutter); }
+  .message-list { gap: 16px; }
+  .message { gap: 8px; }
+  .assistant-avatar, .user-avatar { --rag-avatar-size: 29px; --rag-avatar-radius: 9px; }
+  .assistant-heading { margin-bottom: 14px; }
+  .assistant .message-body { padding: 16px; }
+  .assistant .message-body.pending-body { padding: 10px 13px; }
+  .user-text { padding: 10px 14px; font-size: var(--type-body); line-height: var(--leading-body); }
+  .composer-area { padding: 7px var(--chat-gutter) max(10px, env(safe-area-inset-bottom)); }
+  .composer { padding: 12px 14px; }
+  .keyboard-hint { display: none; }
+  .send-actions .el-button { min-height: 40px; font-size: var(--type-control); }
   .answer-actions { flex-wrap: wrap; }
-  .send-actions .el-button { min-height: 40px; }
+  .reference-card { padding: 15px; }
 }
-@media screen and (max-width: 360px) {
-  .page-heading p { max-width: 165px; }
-  .page-heading h1 { font-size: 17px; }
-  .welcome-panel h2 { font-size: 21px; }
+@media (max-width: 400px) {
+  .page-header { flex-wrap: wrap; }
+  .header-actions { flex-wrap: wrap; margin-inline-start: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conversation-scroll { scroll-behavior: auto; }
+  .quick-prompts button { transition: none; }
+  .quick-prompts button:hover { transform: none; }
 }
 </style>

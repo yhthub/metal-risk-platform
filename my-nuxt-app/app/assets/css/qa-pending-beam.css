@@ -1,0 +1,211 @@
+/*!
+Border Beam 1.4.1 · Libraries.dev · sm / ocean / light. Upstream CSS generated from packages/border-beam/src/styles.ts at 740b349cd601710388c9334abd0320718d32b286.
+https://libraries.dev/beam
+
+MIT License
+
+Copyright (c) 2026 Jakub Antalik
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+@property --beam-angle-qa-pending {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: true;
+}
+
+@property --beam-opacity-qa-pending {
+  syntax: "<number>";
+  initial-value: 0;
+  inherits: true;
+}
+
+[data-beam="qa-pending"] {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+[data-beam="qa-pending"][data-active] {
+  animation:
+    beam-spin-qa-pending 4.6s linear infinite,
+    beam-fade-in-qa-pending 0.6s ease forwards;
+}
+
+[data-beam="qa-pending"][data-fading] {
+  animation:
+    beam-spin-qa-pending 4.6s linear infinite,
+    beam-fade-out-qa-pending 0.5s ease forwards;
+}
+
+[data-beam="qa-pending"][data-active]::after,
+[data-beam="qa-pending"][data-fading]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  padding: 1px;
+  clip-path: inset(0 round 12px);
+  background: conic-gradient(
+        from var(--beam-angle-qa-pending),
+        transparent 0%, transparent 54%,
+        rgba(0, 0, 0, 0.08) 57%,
+        rgba(0, 0, 0, 0.2) 60%,
+        rgba(0, 0, 0, 0.4) 63%,
+        rgba(0, 0, 0, 0.55) 66%,
+        rgba(0, 0, 0, 0.4) 69%,
+        rgba(0, 0, 0, 0.2) 72%,
+        rgba(0, 0, 0, 0.08) 75%,
+        transparent 78%, transparent 100%
+      ),radial-gradient(ellipse 9px 18px at 2% 68%, rgb(60, 140, 200), transparent),
+    radial-gradient(ellipse 4px 8px at 2% 68%, rgb(50, 120, 180), transparent),
+    radial-gradient(ellipse 59px 9px at 72% -3%, rgb(100, 80, 220), transparent),
+    radial-gradient(ellipse 42px 7px at 74% 100%, rgb(80, 100, 255), transparent),
+    radial-gradient(ellipse 10px 17px at 100% 27%, rgb(120, 70, 240), transparent),
+    radial-gradient(ellipse 10px 18px at 100% 27%, rgb(90, 80, 220), transparent),
+    radial-gradient(ellipse 5px 10px at 100% 27%, rgb(70, 110, 255), transparent),
+    radial-gradient(ellipse 11px 12px at 100% 27%, rgb(110, 90, 230), transparent);
+  -webkit-mask:
+    conic-gradient(
+      from var(--beam-angle-qa-pending),
+      transparent 0%, transparent 30%,
+      rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0.35) 44%,
+      white 52%, white 80%,
+      rgba(255, 255, 255, 0.35) 86%, rgba(255, 255, 255, 0.1) 92%,
+      transparent 95%, transparent 100%
+    ),
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: source-in, xor;
+  mask:
+    conic-gradient(
+      from var(--beam-angle-qa-pending),
+      transparent 0%, transparent 30%,
+      rgba(255, 255, 255, 0.1) 36%, rgba(255, 255, 255, 0.35) 44%,
+      white 52%, white 80%,
+      rgba(255, 255, 255, 0.35) 86%, rgba(255, 255, 255, 0.1) 92%,
+      transparent 95%, transparent 100%
+    ),
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: intersect, exclude;
+  pointer-events: none;
+  z-index: 2;
+  opacity: calc(var(--beam-opacity-qa-pending) * 0.12 * var(--beam-stroke-opacity, 1) * var(--beam-strength, 1));
+  
+}
+
+[data-beam="qa-pending"][data-active]::before,
+[data-beam="qa-pending"][data-fading]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  clip-path: inset(0 round 12px);
+  background: radial-gradient(ellipse 9px 18px at 2% 68%, rgba(60, 140, 200, 0.5), transparent),
+    radial-gradient(ellipse 4px 8px at 2% 68%, rgba(50, 120, 180, 0.45), transparent),
+    radial-gradient(ellipse 59px 9px at 72% -3%, rgba(100, 80, 220, 0.35), transparent),
+    radial-gradient(ellipse 42px 7px at 74% 100%, rgba(80, 100, 255, 0.35), transparent),
+    radial-gradient(ellipse 10px 17px at 100% 27%, rgba(120, 70, 240, 0.3), transparent),
+    radial-gradient(ellipse 10px 18px at 100% 27%, rgba(90, 80, 220, 0.4), transparent),
+    radial-gradient(ellipse 5px 10px at 100% 27%, rgba(70, 110, 255, 0.3), transparent),
+    radial-gradient(ellipse 11px 12px at 100% 27%, rgba(110, 90, 230, 0.3), transparent);
+  box-shadow: inset 0 0 5px 1px rgba(0, 0, 0, 0.14);
+  -webkit-mask-image: conic-gradient(
+    from var(--beam-angle-qa-pending),
+    transparent 0%, transparent 22%,
+    rgba(255, 255, 255, 0.12) 28%, rgba(255, 255, 255, 0.4) 36%,
+    white 46%, white 82%,
+    rgba(255, 255, 255, 0.4) 88%, rgba(255, 255, 255, 0.12) 94%,
+    transparent 97%, transparent 100%
+  );
+  -webkit-mask-composite: source-over;
+  mask-image: conic-gradient(
+    from var(--beam-angle-qa-pending),
+    transparent 0%, transparent 22%,
+    rgba(255, 255, 255, 0.12) 28%, rgba(255, 255, 255, 0.4) 36%,
+    white 46%, white 82%,
+    rgba(255, 255, 255, 0.4) 88%, rgba(255, 255, 255, 0.12) 94%,
+    transparent 97%, transparent 100%
+  );
+  mask-composite: add;
+  pointer-events: none;
+  z-index: 1;
+  opacity: calc(var(--beam-opacity-qa-pending) * 0.30 * var(--beam-inner-opacity, 1) * var(--beam-strength, 1));
+  
+}
+
+[data-beam="qa-pending"] [data-beam-bloom] {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  clip-path: inset(0 round 12px);
+  background: conic-gradient(
+        from var(--beam-angle-qa-pending),
+        transparent 0%, transparent 58%,
+        rgba(0, 0, 0, 0.02) 62%,
+        rgba(0, 0, 0, 0.08) 65%,
+        rgba(0, 0, 0, 0.2) 67%,
+        rgba(0, 0, 0, 0.4) 69%,
+        rgba(0, 0, 0, 0.6) 70%,
+        rgba(0, 0, 0, 0.6) 70.5%,
+        rgba(0, 0, 0, 0.4) 71.5%,
+        rgba(0, 0, 0, 0.2) 73%,
+        rgba(0, 0, 0, 0.08) 75%,
+        rgba(0, 0, 0, 0.02) 78%,
+        transparent 82%
+      );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  padding: 1px;
+  filter: blur(6px) brightness(1.00) saturate(1.80);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+}
+
+[data-beam="qa-pending"][data-active] [data-beam-bloom],
+[data-beam="qa-pending"][data-fading] [data-beam-bloom] {
+  display: block;
+  opacity: calc(var(--beam-opacity-qa-pending) * 0.16 * var(--beam-bloom-opacity, 1) * var(--beam-strength, 1));
+}
+
+@keyframes beam-spin-qa-pending {
+  to { --beam-angle-qa-pending: 360deg; }
+}
+
+@keyframes beam-fade-in-qa-pending {
+  to { --beam-opacity-qa-pending: 1; }
+}
+
+@keyframes beam-fade-out-qa-pending {
+  from { --beam-opacity-qa-pending: 1; }
+  to { --beam-opacity-qa-pending: 0; }
+}
+
+
+[data-beam="qa-pending"][data-paused],
+[data-beam="qa-pending"][data-paused]::after,
+[data-beam="qa-pending"][data-paused]::before,
+[data-beam="qa-pending"][data-paused] [data-beam-bloom] {
+  animation-play-state: paused !important;
+}

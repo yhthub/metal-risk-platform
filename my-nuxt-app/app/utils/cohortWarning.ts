@@ -164,12 +164,12 @@ export function buildWarningRankOption(warning: CohortWarning, limit = 10): Char
 }
 
 /** Warning proportion has an explicit evaluated-person denominator, not the upload or a fake probability. */
-export function buildWarningShareOption(warning: CohortWarning): ChartOption | null {
+export function buildWarningShareOption(warning: CohortWarning, fontFamily?: string): ChartOption | null {
   if (warning.status === 'INSUFFICIENT_DATA' || warning.percentage === null) return null
   const color = warning.status === 'ALERT' ? RISK_PALETTE.red : RISK_PALETTE.green
   return { tooltip: { trigger: 'item', formatter: (item: { name: string; value: number }) => html(item.name) + '：' + item.value + '人<br/>分母：已评估' + warning.evaluated_count + '人；未评估' + warning.not_evaluated_count + '人另列<br/>批次内相对预警，不是疾病概率' },
-    graphic: [{ type: 'text', left: 'center', top: '42%', style: { text: formatPredictionNumber(warning.percentage, 1) + '%', fill: color, fontSize: 29, fontWeight: 700, textAlign: 'center' } },
-      { type: 'text', left: 'center', top: '58%', style: { text: warning.warning_count + ' / ' + warning.evaluated_count + ' 人', fill: '#64748B', fontSize: 12, textAlign: 'center' } }],
+    graphic: [{ type: 'text', left: 'center', top: '42%', style: { text: formatPredictionNumber(warning.percentage, 1) + '%', fill: color, fontFamily, fontSize: 29, fontWeight: 700, textAlign: 'center' } },
+      { type: 'text', left: 'center', top: '58%', style: { text: warning.warning_count + ' / ' + warning.evaluated_count + ' 人', fill: '#64748B', fontFamily, fontSize: 12, textAlign: 'center' } }],
     series: [{ type: 'pie', radius: ['64%', '83%'], center: ['50%', '50%'], startAngle: 90, label: { show: false }, labelLine: { show: false },
       data: [{ name: '达到相对预警阈值', value: warning.warning_count, itemStyle: { color } },
         { name: '未达到相对预警阈值', value: warning.evaluated_count - warning.warning_count, itemStyle: { color: '#E5EDF7' } }] }] }

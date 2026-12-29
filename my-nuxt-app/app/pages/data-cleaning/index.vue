@@ -10,37 +10,46 @@
 
       <div class="page-container">
         <section class="page-intro">
-          <div><span class="eyebrow">DATA PIPELINE · FORMAT WORKSPACE</span><h2>让原始表格，进入规范的数据流程</h2><p>上传 → 选择字段与清洗规则 → 核对预览 → 下载。原文件不变，不自动补值或猜测医学单位。</p></div>
-          <div class="intro-badge"><el-icon><DocumentChecked /></el-icon><span>先预览，再下载<br /><small>每一步都有处理记录</small></span></div>
+          <div><h2>整理原始数据表</h2><p>上传表格，核对字段与清洗规则，预览后导出 CSV。原始数据文件保留。</p></div>
         </section>
 
-        <section class="cleaning-demo-card" aria-label="数据清洗体验案例">
-          <div class="demo-copy">
-            <img class="cleaning-art" :src="cleaningIllustration" data-platform-art="data-cleaning" width="150" height="100" alt="" decoding="async">
-            <span class="demo-label"><el-icon><MagicStick /></el-icon> 体验案例</span><h3>没有准备文件？先用示例试一遍</h3><p>12 行合成数据，包含多余空格、重复记录和空白行。体验整理字段、清洗记录，再将 Excel 转为 CSV。</p><div class="demo-tags"><span>XLSX → CSV</span><span>可查看前后变化</span><span>不含真实个人数据</span></div></div>
-          <div class="demo-actions"><button type="button" class="primary-button" :disabled="busy || loadingSchema || !schema" @click="requestDemo"><el-icon v-if="demoLoading" class="is-loading"><Loading /></el-icon><el-icon v-else><MagicStick /></el-icon>{{ demoLoading ? '正在载入示例…' : '载入清洗示例' }}</button><a class="secondary-button demo-download" :href="demoFileUrl" download="数据清洗体验_合成示例.xlsx"><el-icon><Download /></el-icon>下载案例文件</a></div>
-          <div v-if="demoReplaceRequested" class="demo-replace" role="alert"><p>载入示例将替换当前选择和预览，原文件不会被修改。</p><div><button type="button" class="secondary-button" @click="demoReplaceRequested = false">保留当前文件</button><button type="button" class="primary-button" @click="loadDemo">替换为示例</button></div></div>
-          <p v-if="demoError" class="demo-error" role="alert">{{ demoError }}</p>
-        </section>
+        <div class="source-options">
+          <section class="panel source-panel">
+            <div class="section-heading"><div><span class="section-number">01</span><h3>上传原始数据</h3></div><span class="subtle">CSV / XLSX · 最大 {{ maxUploadMb }} MB · Excel 读取第一个工作表</span></div>
+            <div class="source-upload-row">
+              <label class="upload-zone" for="cleaning-source-file"
+                :class="{ disabled: sourceLocked, 'is-dragging': dragOver && !sourceLocked, 'is-loaded': sourceInfo && !inspecting }"
+                @dragenter="showDropTarget" @dragover="showDropTarget" @dragleave.self="dragOver = false" @drop.prevent="dropSourceFiles">
+                <el-icon class="upload-mark" aria-hidden="true"><Loading v-if="inspecting" class="is-loading" /><DocumentChecked v-else-if="sourceInfo && !dragOver" /><UploadFilled v-else /></el-icon>
+                <span class="upload-copy" role="status"><strong v-if="dragOver && !sourceLocked">松开以读取文件</strong><strong v-else-if="inspecting">{{ pendingFilename }}</strong><strong v-else-if="sourceFile">{{ sourceFile.name }}</strong>
+                  <strong v-else><span class="drag-instruction">拖入原始数据表</span><span class="touch-instruction">选择原始数据表</span></strong>
+                  <small>{{ inspecting ? '正在读取表头与数据行…' : sourceInfo ? '已载入，可配置清洗规则' : '每次选择一份文件，第一行应为表头。' }}</small>
+                </span>
+                <span class="upload-link">{{ inspecting || sourceInfo ? '更换文件' : '浏览文件' }}</span>
+                <input id="cleaning-source-file" class="file-input" type="file" accept=".csv,.xlsx"
+                  aria-label="选择 CSV 或 XLSX 原始数据文件" :disabled="sourceLocked" @change="selectSourceFile" />
+              </label>
+              <div v-if="sourceInfo" class="source-stats"><div><span>原始数据行</span><strong>{{ sourceInfo ? formatCount(sourceInfo.total_rows) : '—' }}</strong></div><div><span>原始字段列</span><strong>{{ sourceInfo ? sourceInfo.columns.length : '—' }}</strong></div></div>
+            </div>
+            <p class="privacy-note">已识别的姓名字段会按原始行转为编号。上传前请移除备注、列标题等自由文本中的个人信息。旧版 XLS 请先另存为 XLSX。</p>
+            <div v-if="demoActive" class="demo-loaded-note" role="status"><strong>已载入合成示例 · 可以开始体验</strong><p>已选好去除空格、删除空白行和完全重复行。按预设规则预览后，12 行 / 21 列将整理为 10 行 / 20 个系统字段；你也可以修改规则或切换自定义格式。</p><details><summary>示例说明与操作提示</summary><p>所有记录均为人工构造，不是真实受试者。字段按本页所列的血液样本、单位和 NHANES 分类编码设置；表头有空格，附带一列演示备注。系统格式只保留已映射字段，不填补缺失值。</p><p>点击“一键清洗并预览”，查看处理记录；阅读字段口径后勾选确认项，即可下载 CSV。若下载原始案例后手动上传，请自行勾选“删除完全重复的输出行”。</p></details></div>
+            <el-alert v-if="sourceError" :title="sourceError" type="error" :closable="false" show-icon />
+            <div v-if="sourceInfo?.warnings?.length" class="notice-list"><p v-for="(warning, index) in sourceInfo.warnings" :key="index">{{ warning }}</p></div>
+            <details v-if="sourceInfo" class="preview-details"><summary>查看原始数据预览 <span>前 {{ sourcePreviewRows.length }} 行，身份字段已按编号展示</span></summary>
+              <div class="table-scroll" tabindex="0" aria-label="原始数据预览，可横向滚动"><table class="data-table"><thead><tr><th v-for="column in sourceInfo.columns" :key="column">{{ column }}</th></tr></thead><tbody><tr v-for="(row, rowIndex) in sourcePreviewRows" :key="rowIndex"><td v-for="column in sourceInfo.columns" :key="column" :title="displayCell(row[column])">{{ displayCell(row[column]) }}</td></tr><tr v-if="!sourcePreviewRows.length"><td :colspan="Math.max(1, sourceInfo.columns.length)">文件没有数据行。</td></tr></tbody></table></div>
+            </details>
+          </section>
 
-        <section class="panel source-panel">
-          <div class="section-heading"><div><span class="section-number">01</span><h3>上传原始数据</h3></div><span class="subtle">CSV / XLSX · 最大 {{ maxUploadMb }} MB · Excel 读取第一个工作表</span></div>
-          <div class="source-upload-row">
-            <label class="upload-zone" :class="{ disabled: busy }" for="cleaning-source-file">
-              <el-icon><UploadFilled /></el-icon><span><strong>{{ sourceInfo ? '原始数据文件已载入' : '选择原始数据文件' }}</strong><small>{{ sourceInfo ? '可重新选择文件，原预览将被清除' : '表头放在第一行；一行代表一名受试者或一条记录' }}</small></span>
-              <span class="upload-link">{{ inspecting ? '读取中…' : sourceInfo ? '更换文件' : '浏览文件' }}</span>
-            </label>
-            <input id="cleaning-source-file" ref="fileInputRef" class="file-input" type="file" accept=".csv,.xlsx" :disabled="busy" @change="selectSourceFile" />
-            <div class="source-stats"><div><span>原始数据行</span><strong>{{ sourceInfo ? formatCount(sourceInfo.total_rows) : '—' }}</strong></div><div><span>原始字段列</span><strong>{{ sourceInfo ? sourceInfo.columns.length : '—' }}</strong></div></div>
-          </div>
-          <p class="privacy-note">已识别的姓名字段会按原始行转为编号。上传前请移除备注、列标题等自由文本中的个人信息。旧版 XLS 请先另存为 XLSX。</p>
-          <div v-if="demoActive" class="demo-loaded-note" role="status"><strong>已载入合成示例 · 可以开始体验</strong><p>已选好去除空格、删除空白行和完全重复行。按预设规则预览后，12 行 / 21 列将整理为 10 行 / 20 个系统字段；你也可以修改规则或切换自定义格式。</p><details><summary>示例说明与操作提示</summary><p>所有记录均为人工构造，不是真实受试者。字段按本页所列的血液样本、单位和 NHANES 分类编码设置；表头有空格，附带一列演示备注。系统格式只保留已映射字段，不填补缺失值。</p><p>点击“一键清洗并预览”，查看处理记录；阅读字段口径后勾选确认项，即可下载 CSV。若下载原始案例后手动上传，请自行勾选“删除完全重复的输出行”。</p></details></div>
-          <el-alert v-if="sourceError" :title="sourceError" type="error" :closable="false" show-icon />
-          <div v-if="sourceInfo?.warnings?.length" class="notice-list"><p v-for="(warning, index) in sourceInfo.warnings" :key="index">{{ warning }}</p></div>
-          <details v-if="sourceInfo" class="preview-details"><summary>查看原始数据预览 <span>前 {{ sourcePreviewRows.length }} 行，身份字段已按编号展示</span></summary>
-            <div class="table-scroll" tabindex="0" aria-label="原始数据预览，可横向滚动"><table class="data-table"><thead><tr><th v-for="column in sourceInfo.columns" :key="column">{{ column }}</th></tr></thead><tbody><tr v-for="(row, rowIndex) in sourcePreviewRows" :key="rowIndex"><td v-for="column in sourceInfo.columns" :key="column" :title="displayCell(row[column])">{{ displayCell(row[column]) }}</td></tr><tr v-if="!sourcePreviewRows.length"><td :colspan="Math.max(1, sourceInfo.columns.length)">文件没有数据行。</td></tr></tbody></table></div>
-          </details>
-        </section>
+          <section class="cleaning-demo-card" aria-label="数据清洗体验案例">
+            <div class="demo-copy">
+              <img class="cleaning-art" :src="cleaningIllustration" data-platform-art="data-cleaning" width="150" height="100" alt="" decoding="async">
+              <h3>体验示例工作表</h3>
+              <p>用 12 行合成数据体验去除空格、重复记录和空白行，并将 Excel 转为 CSV。</p></div>
+            <div class="demo-actions"><button type="button" class="primary-button" :disabled="busy || loadingSchema || !schema" @click="requestDemo"><el-icon v-if="demoLoading" class="is-loading"><Loading /></el-icon><el-icon v-else><DocumentChecked /></el-icon>{{ demoLoading ? '正在载入示例…' : '载入清洗示例' }}</button><a class="secondary-button demo-download" :href="demoFileUrl" download="数据清洗体验_合成示例.xlsx"><el-icon><Download /></el-icon>下载案例文件</a></div>
+            <div v-if="demoReplaceRequested" class="demo-replace" role="alert"><p>载入示例将替换当前选择和预览，原文件不会被修改。</p><div><button type="button" class="secondary-button" @click="demoReplaceRequested = false">保留当前文件</button><button type="button" class="primary-button" @click="loadDemo">替换为示例</button></div></div>
+            <p v-if="demoError" class="demo-error" role="alert">{{ demoError }}</p>
+          </section>
+        </div>
 
         <div class="workspace-grid">
           <section class="panel rules-panel">
@@ -65,7 +74,7 @@
           </section>
 
           <aside class="action-column">
-            <section class="panel action-panel"><span class="eyebrow">READY TO REVIEW</span><h3>核对后，生成规范文件</h3><p>{{ mode === 'system' ? '系统格式需要完整字段映射和明确的口径确认。仍可先预览，查看缺少哪些字段。' : '自定义输出可保留所需列和行；下载前请核对列名、筛选与处理记录。' }}</p><div class="action-summary"><span>输出方式<strong>{{ mode === 'system' ? '系统导入格式' : '自定义格式' }}</strong></span><span>预计输出列<strong>{{ outputColumnCount }} 列</strong></span><span>缺失值处理<strong>保留，不自动补值</strong></span></div><button type="button" class="primary-button" :disabled="!canPreview" @click="runCleaning"><el-icon v-if="previewing" class="is-loading"><Loading /></el-icon><el-icon v-else><MagicStick /></el-icon>{{ previewing ? '正在清洗与预览…' : '一键清洗并预览' }}</button><p class="action-footnote">只处理当前所选文件，原文件不被覆盖。</p><p v-if="!sourceInfo" class="action-status">请先上传原始数据。</p><p v-else-if="!outputColumnCount" class="action-status">请至少选择一个输出字段。</p></section>
+            <section class="panel action-panel"><h3>输出预览</h3><p>{{ mode === 'system' ? '系统格式需要完整字段映射和明确的口径确认。仍可先预览，查看缺少哪些字段。' : '自定义输出可保留所需列和行；下载前请核对列名、筛选与处理记录。' }}</p><div class="action-summary"><span>输出方式<strong>{{ mode === 'system' ? '系统导入格式' : '自定义格式' }}</strong></span><span>预计输出列<strong>{{ outputColumnCount }} 列</strong></span><span>缺失值处理<strong>保留，不自动补值</strong></span></div><button type="button" class="primary-button" :disabled="!canPreview" @click="runCleaning"><el-icon v-if="previewing" class="is-loading"><Loading /></el-icon><el-icon v-else><DocumentChecked /></el-icon>{{ previewing ? '正在清洗与预览…' : '一键清洗并预览' }}</button><p class="action-footnote">只处理当前所选文件，原文件不被覆盖。</p><p v-if="!sourceInfo" class="action-status">请先上传原始数据。</p><p v-else-if="!outputColumnCount" class="action-status">请至少选择一个输出字段。</p></section>
             <section class="panel help-panel"><h4>当前系统格式说明</h4><p v-if="loadingSchema">正在读取后端字段规范…</p><template v-else-if="schema"><p>一行一名受试者。表头包含 {{ requiredFieldCount }} 个必需字段；可选字段按需映射。</p><ul><li v-for="(note, index) in schema.notes || []" :key="index">{{ note }}</li></ul></template><p v-if="schemaError" class="error-text">{{ schemaError }}</p><button v-if="schemaError" type="button" class="text-button" :disabled="busy" @click="loadSchema">重新读取字段规范</button><NuxtLink to="/datainput" class="help-link">查看群体导入与分析入口 ↗</NuxtLink></section>
           </aside>
         </div>
@@ -91,7 +100,6 @@
           <div class="table-scroll audit-scroll" tabindex="0" aria-label="处理记录，可横向滚动"><table class="audit-table"><thead><tr><th>处理步骤</th><th>处理前</th><th>处理后</th><th>移除行</th><th>处理说明</th></tr></thead><tbody><tr v-for="(entry, index) in result.audit || []" :key="index"><td>{{ auditLabel(entry.action) }}</td><td>{{ formatCount(entry.before) }}</td><td>{{ formatCount(entry.after) }}</td><td>{{ formatCount(entry.removed) }}</td><td :title="auditDetails(entry)">{{ auditDetails(entry) }}</td></tr></tbody></table></div>
           <p class="result-boundary">下载文件只完成格式和所选规则转换。回到群体导入后，系统仍会检查必需字段、有效血压读数和成人分析条件；格式通过不等于数据质量或分析有效性通过。</p>
         </section>
-        <footer class="page-footer">DATA PIPELINE · 原始输入保留，处理过程可核对</footer>
       </div>
     </main>
   </div>
@@ -99,7 +107,7 @@
 
 <script setup>
 import { computed, ref, reactive, watch, onMounted, nextTick } from 'vue'
-import { ArrowLeft, UploadFilled, DocumentChecked, MagicStick, Loading, Download } from '@element-plus/icons-vue'
+import { ArrowLeft, UploadFilled, DocumentChecked, Loading, Download } from '@element-plus/icons-vue'
 import cleaningIllustration from '~/assets/illustrations/workflow/table-cleaning.svg?no-inline'
 import { PRODUCT_SHORT_NAME } from '~/utils/product'
 
@@ -118,12 +126,13 @@ const sourceFile = ref(null)
 const sourceInfo = ref(null)
 const sourceError = ref('')
 const inspecting = ref(false)
+const pendingFilename = ref('')
+const dragOver = ref(false)
 const previewing = ref(false)
 const downloading = ref(false)
 const result = ref(null)
 const processError = ref('')
 const sourceVersion = ref(0)
-const fileInputRef = ref(null)
 const resultSectionRef = ref(null)
 const mode = ref('system')
 const systemMappings = reactive({})
@@ -147,13 +156,15 @@ const filterOperators = [
   { value: 'lte', label: '数值小于等于' }, { value: 'is_empty', label: '为空' },
   { value: 'not_empty', label: '不为空' }
 ]
-const busy = computed(() => demoLoading.value || inspecting.value || previewing.value || downloading.value)
+const sourceLocked = computed(() => demoLoading.value || previewing.value || downloading.value)
+const busy = computed(() => sourceLocked.value || inspecting.value)
 const requiredFieldCount = computed(() => schema.value?.fields.filter(field => field.required).length || 0)
 const mappedRequiredCount = computed(() => schema.value?.fields.filter(field => field.required && systemMappings[field.column]).length || 0)
 const selectedCustomCount = computed(() => customColumns.value.filter(column => column.selected).length)
 const outputColumnCount = computed(() => mode.value === 'system' ? Object.values(systemMappings).filter(Boolean).length : selectedCustomCount.value)
 const sourcePreviewRows = computed(() => sourceInfo.value?.preview?.slice(0, 6) || [])
-const maxUploadMb = computed(() => Math.round((schema.value?.limits?.max_file_bytes || 25 * 1024 * 1024) / 1024 / 1024))
+const maxUploadBytes = computed(() => schema.value?.limits?.max_file_bytes || 25 * 1024 * 1024)
+const maxUploadMb = computed(() => maxUploadBytes.value / 1024 / 1024)
 const options = computed(() => ({
   mode: mode.value,
   outcome_id: 'blood_pressure',
@@ -207,11 +218,24 @@ function restoreExactMappings() {
 }
 
 async function selectSourceFile(event) {
-  if (demoLoading.value) return
-  const selected = event.target.files?.[0]
-  if (!selected) return
-  try { await inspectSourceFile(selected) }
-  finally { event.target.value = '' }
+  const files = Array.from(event.target.files || [])
+  event.target.value = ''
+  if (files.length && !sourceLocked.value) await inspectFiles(files)
+}
+
+function showDropTarget(event) {
+  if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = sourceLocked.value ? 'none' : 'copy'
+  dragOver.value = !sourceLocked.value
+}
+
+async function dropSourceFiles(event) {
+  dragOver.value = false
+  if (sourceLocked.value) return
+  const files = Array.from(event.dataTransfer?.files || [])
+  if (files.length) await inspectFiles(files)
+  else sourceError.value = '请拖入一份 CSV 或 XLSX 文件。'
 }
 
 function requestDemo() {
@@ -230,47 +254,54 @@ async function loadDemo() {
     const response = await fetch(demoFileUrl)
     if (!response.ok) throw new Error('demo download failed')
     const blob = await response.blob()
-    if (!blob.size || blob.size > maxUploadMb.value * 1024 * 1024) throw new Error('invalid demo file')
+    if (!blob.size || blob.size > maxUploadBytes.value) throw new Error('invalid demo file')
     const file = new File([blob], '数据清洗体验_合成示例.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-    await inspectSourceFile(file, true)
+    await inspectFiles([file], true)
   } catch { demoError.value = '示例暂时无法载入，请稍后重试，也可以下载案例后手动上传。' }
   finally { demoLoading.value = false }
 }
 
-async function inspectSourceFile(selected, isDemo = false) {
+async function inspectFiles(files, isDemo = false) {
   const generation = ++inspectionGeneration
-  sourceVersion.value += 1
-  sourceFile.value = null
-  sourceInfo.value = null
+  const selected = files[0]
+  inspecting.value = false
+  pendingFilename.value = ''
   sourceError.value = ''
-  demoActive.value = false
   demoError.value = ''
   demoReplaceRequested.value = false
-  mode.value = 'system'
-  trimText.value = true
-  dropBlankRows.value = true
-  dropDuplicates.value = false
-  filters.value = []
-  dropInvalidSystemRows.value = false
-  requireCompleteSystemRows.value = false
-  rowStart.value = 1
-  rowEnd.value = ''
-  customColumns.value = []
-  restoreExactMappings()
-  if (!/\.(csv|xlsx)$/i.test(selected.name)) { sourceError.value = '仅支持 CSV 或 XLSX 文件；旧版 XLS 请先另存为 XLSX。'; return }
-  if (selected.size > maxUploadMb.value * 1024 * 1024) { sourceError.value = `文件超过 ${maxUploadMb.value} MB，请先拆分文件。`; return }
+  if (files.length !== 1) { sourceError.value = '一次只能读取一份文件，请选择其中一份。'; return }
+  if (!/\.(csv|xlsx)$/i.test(selected.name)) { sourceError.value = '仅支持 CSV 或 XLSX 文件，旧版 XLS 请先另存为 XLSX。'; return }
+  if (!selected.size) { sourceError.value = '所选文件为空，请选择含有表格数据的文件。'; return }
+  if (selected.size > maxUploadBytes.value) { sourceError.value = `文件超过 ${maxUploadMb.value} MB，请先拆分文件。`; return }
   inspecting.value = true
+  pendingFilename.value = selected.name
   try {
     const response = await api.inspectCleaningFile(selected)
     if (generation !== inspectionGeneration) return
     if (!response.success) { sourceError.value = response.error || '原始文件读取失败。'; return }
+    const columns = response.data.columns.map(source => ({ source, target: source, selected: true }))
+    sourceVersion.value += 1
     sourceFile.value = selected
     sourceInfo.value = response.data
-    customColumns.value = response.data.columns.map(source => ({ source, target: source, selected: true }))
+    demoActive.value = isDemo
+    mode.value = 'system'
+    trimText.value = true
+    dropBlankRows.value = true
+    dropDuplicates.value = isDemo
+    dropInvalidSystemRows.value = false
+    requireCompleteSystemRows.value = false
+    filters.value = []
+    rowStart.value = 1
+    rowEnd.value = ''
+    customColumns.value = columns
     restoreExactMappings()
-    if (isDemo) { dropDuplicates.value = true; demoActive.value = true }
   } catch { if (generation === inspectionGeneration) sourceError.value = '原始文件读取失败，请检查后端连接。' }
-  finally { if (generation === inspectionGeneration) inspecting.value = false }
+  finally {
+    if (generation === inspectionGeneration) {
+      inspecting.value = false
+      pendingFilename.value = ''
+    }
+  }
 }
 
 function setAllColumns(selected) { customColumns.value.forEach(column => { column.selected = selected }) }
@@ -385,170 +416,191 @@ onMounted(loadSchema)
 </script>
 
 <style scoped>
-.cleaning-demo-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 28px; align-items: center; margin-bottom: 24px; padding: 24px; border: 1px solid #c8e0f3; border-radius: 16px; background: linear-gradient(120deg, #edf6ff, #f2fbf9); }
-.demo-label { display: inline-flex; align-items: center; gap: 6px; color: #2c7ab4; font-size: 12px; font-weight: 700; }
-.cleaning-art { float: right; width: clamp(74px, 21%, 148px); height: auto; margin: 0 0 6px 12px; pointer-events: none; }
-.demo-copy h3 { margin: 8px 0; font-size: 18px; color: #234665; line-height: 1.6; }
-.demo-copy p { margin: 0; color: #617b91; font-size: 13px; line-height: 1.9; }
-.demo-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.demo-tags span { padding: 4px 8px; border: 1px solid #dceaf4; border-radius: 6px; background: #ffffffb8; color: #54768e; font-size: 11px; }
-.demo-actions { display: flex; flex-direction: column; gap: 9px; min-width: 180px; }
-.demo-actions .primary-button, .demo-download { min-height: 44px; justify-content: center; }
-.demo-download { display: flex; align-items: center; gap: 7px; text-decoration: none; }
+.source-options {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(295px, 2fr);
+  gap: 20px;
+  align-items: start;
+}
+.cleaning-demo-card {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid #cbdedc;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #f2f8f6, #fafcfc);
+}
+.cleaning-art { float: right; width: clamp(68px, 22%, 105px); height: auto; margin: 0 0 5px 14px; }
+.demo-copy h3 { margin: 0 0 9px; font-size: var(--type-section); font-weight: var(--weight-bold); color: #224539; }
+.demo-copy p { margin: 0; color: #4d6862; font-size: var(--type-body); line-height: var(--leading-body); }
+.demo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.demo-actions .primary-button { min-height: 42px; width: auto; padding-inline: 16px; background: #236254; }
+.demo-actions .primary-button:hover:not(:disabled) { background: #184d41; }
+.demo-actions .primary-button:disabled { opacity: .6; }
+.demo-actions .demo-download { display: inline-flex; align-items: center; min-height: 42px; gap: 6px; padding: 0; background: transparent; color: #28594e; border: 0; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 1100px) {
+  .source-options { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
 .demo-replace, .demo-error { grid-column: 1 / -1; margin: 0; }
-.demo-replace { border-top: 1px solid #d9e8f2; padding-top: 14px; font-size: 13px; color: #49667d; }
-.demo-replace p { margin: 0 0 10px; line-height: 1.8; }
+.demo-replace { border-top: 1px solid #d9e8f2; padding-top: 14px; font-size: var(--type-caption); color: #49667d; }
+.demo-replace p { margin: 0 0 10px; line-height: var(--leading-body); }
 .demo-replace > div { display: flex; gap: 10px; }
 .demo-replace .primary-button { width: auto; }
-.demo-error { color: #b45309; font-size: 13px; line-height: 1.8; }
-.demo-loaded-note { margin: 16px 0; padding: 15px 18px; border: 1px solid #d7e9f7; border-radius: 10px; background: #f3f9fe; color: #536f85; font-size: 12px; line-height: 1.9; }
-.demo-loaded-note strong { color: #2f648b; font-size: 13px; }
+.demo-error { color: #b45309; font-size: var(--type-caption); line-height: 1.8; }
+.demo-loaded-note { margin: 16px 0; padding: 15px 18px; border: 1px solid #d7e9f7; border-radius: 10px; background: #f3f9fe; color: #536f85; font-size: var(--type-caption); line-height: 1.9; }
+.demo-loaded-note strong { color: #2f648b; font-size: var(--type-caption); }
 .demo-loaded-note p { margin: 7px 0 0; }
 .demo-loaded-note summary { margin-top: 9px; color: #2876ac; cursor: pointer; }
 @media screen and (max-width: 700px) {
   .cleaning-demo-card { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 18px; }
-  .demo-copy h3 { font-size: 16px; }
+  .demo-copy h3 { font-size: var(--type-section); }
   .demo-actions { min-width: 0; }
   .demo-replace > div { flex-wrap: wrap; }
   .demo-replace button { flex: 1; min-height: 44px; }
 }
 * { box-sizing: border-box; }
-.system-layout { display: flex; min-height: 100vh; background: #f7f9fc; color: #182b43; font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+.system-layout { display: flex; min-height: 100vh; background: #f7f9fc; color: #182b43; font-family: var(--font-ui); }
 
 .main-content { flex: 1; min-width: 0; }
 .page-header { display: flex; align-items: center; gap: 16px; min-height: 80px; padding: 18px 36px; border-bottom: 1px solid #e2e8f0; background: #fff; }
-.page-header h1 { font-size: 20px; font-weight: 700; margin: 0; flex: 1; }
-.home-link, .return-link { text-decoration: none; color: #247ebc; font-size: 13px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.page-header h1 { font-size: var(--type-subheading); font-weight: var(--weight-bold); margin: 0; flex: 1; }
+.home-link, .return-link { text-decoration: none; color: #247ebc; font-size: var(--type-caption); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .return-link { color: #60768d; }
 .header-divider { color: #d0d9e4; }
 .page-container { max-width: 1440px; padding: 30px 36px 16px; margin: 0 auto; }
 .page-intro { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin: 2px 0 26px; }
-.eyebrow { font-size: 10px; color: #4c82ac; font-weight: 800; letter-spacing: 1.4px; }
-.page-intro h2 { font-size: 26px; letter-spacing: -0.5px; line-height: 1.45; margin: 10px 0 10px; }
-.page-intro p { font-size: 14px; color: #64748b; line-height: 1.8; margin: 0; }
-.intro-badge { color: #527da3; display: flex; gap: 12px; align-items: center; font-size: 12px; padding: 16px 20px; border: 1px solid #e0eaf5; border-radius: 12px; background: #f0f6fe; flex-shrink: 0; line-height: 1.8; }
-.intro-badge .el-icon { font-size: 26px; }
-.intro-badge small { font-size: 12px; color: #64748b; }
-.panel { background: #fff; border: 1px solid #dce6f1; border-radius: 16px; padding: 24px; box-shadow: 0 5px 20px #254c7510; min-width: 0; }
+.eyebrow { font-size: var(--type-note); color: #4c82ac; font-weight: var(--weight-bold); letter-spacing: 1.4px; }
+.page-intro h2 { font-size: var(--type-title); font-weight: var(--weight-bold); letter-spacing: normal; line-height: var(--leading-heading); margin: 0 0 8px; }
+.page-intro p { font-size: var(--type-body); color: #64748b; line-height: var(--leading-body); margin: 0; }
+.panel { background: #fff; border: 1px solid #dce6f1; border-radius: 16px; padding: 24px; box-shadow: 0 2px 6px #162d4a06; min-width: 0; }
 .section-heading { display: flex; align-items: center; gap: 16px; justify-content: space-between; margin-bottom: 20px; }
 .section-heading > div { display: flex; align-items: center; gap: 10px; }
-.section-heading h3 { font-size: 16px; margin: 0; line-height: 1.5; }
-.section-number { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #eaf3fd; color: #2b82bf; font-size: 11px; font-weight: 800; }
-.subtle { font-size: 12px; color: #64748b; text-align: right; line-height: 1.6; }
-.source-upload-row { display: flex; gap: 20px; align-items: stretch; }
-.upload-zone { flex: 1; display: flex; align-items: center; gap: 16px; min-width: 0; padding: 22px; border: 1px dashed #9ebfe0; border-radius: 12px; background: #f7fbff; cursor: pointer; transition: border-color .15s, background .15s; }
-.upload-zone:hover { background: #f0f7ff; border-color: #2f84c7; }
+.section-heading h3 { font-size: var(--type-section); margin: 0; line-height: var(--leading-heading); }
+.section-number { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #eaf3fd; color: #2b82bf; font-size: var(--type-note); font-weight: var(--weight-bold); }
+.subtle { font-size: var(--type-caption); color: #64748b; text-align: right; line-height: 1.6; }
+.source-upload-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+.upload-zone { position: relative; flex: 1; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 20px; border: 1px dashed #90aec4; border-radius: 12px; background: #f6f9fb; cursor: pointer; }
+.upload-zone:hover { border-color: #4d789a; background: #f0f6fa; }
+.upload-zone.is-loaded { background: #f4faf7; border-style: solid; border-color: #bdd6c9; }
+.upload-zone.is-dragging, .upload-zone:focus-within { border-color: #28699b; outline: 2px solid #28699b; outline-offset: 2px; background: #eaf4fc; }
 .upload-zone.disabled { cursor: wait; opacity: .65; }
-.upload-zone > .el-icon { flex-shrink: 0; font-size: 30px; color: #428dcc; }
-.upload-zone > span:nth-child(2) { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
-.upload-zone strong { font-size: 14px; overflow-wrap: anywhere; }
-.upload-zone small { font-size: 12px; color: #64748b; line-height: 1.7; }
-.upload-link { font-size: 13px; color: #267cbe; white-space: nowrap; }
-.file-input { width: 1px; height: 1px; position: absolute; opacity: 0; }
-.upload-zone:has(+ .file-input:focus-visible) { outline: 3px solid #9cc7f0; outline-offset: 2px; }
-.source-stats { display: grid; grid-template-columns: 1fr 1fr; align-items: center; border: 1px solid #e6edf5; border-radius: 12px; padding: 15px 8px; flex: 0 0 208px; background: #fbfcfe; }
-.source-stats > div { padding: 0 14px; display: flex; flex-direction: column; gap: 8px; }
-.source-stats > div + div { border-left: 1px solid #e5ecf4; }
-.source-stats span { font-size: 12px; color: #64748b; }
-.source-stats strong { font-size: 24px; color: #315d83; font-weight: 700; }
-.privacy-note { font-size: 12px; color: #64748b; line-height: 1.8; margin: 14px 0 0; }
+.upload-zone > * { pointer-events: none; }
+.upload-zone .upload-mark { display: grid; place-items: center; flex: none; width: 39px; height: 42px; border: 1px solid #cbdce7; border-radius: 9px; background: white; color: #476d8e; font-size: 21px; }
+.upload-zone.is-loaded .upload-mark { border-color: #c8dbd1; color: #2a6a56; }
+.upload-copy { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+.upload-zone strong { font-size: var(--type-control); overflow-wrap: anywhere; }
+.upload-zone small { font-size: var(--type-caption); color: #64748b; line-height: 1.7; }
+.upload-link { padding: 6px 10px; border: 1px solid #b8cad9; border-radius: 6px; color: #345e82; background: white; font-size: var(--type-control); font-weight: var(--weight-semibold); white-space: nowrap; }
+.file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.touch-instruction { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .drag-instruction { display: none; }
+  .touch-instruction { display: inline; }
+}
+.source-stats { display: flex; align-items: baseline; gap: 16px; flex: 1 0 100%; font-variant-numeric: tabular-nums; }
+.source-stats > div { display: flex; gap: 8px; align-items: baseline; }
+.source-stats > div + div { border-left: 1px solid #e5ecf4; padding-left: 16px; }
+.source-stats span { font-size: var(--type-caption); color: #64748b; }
+.source-stats strong { font-size: 24px; color: #315d83; font-weight: var(--weight-bold); }
+.privacy-note { font-size: var(--type-caption); color: #64748b; line-height: 1.8; margin: 14px 0 0; }
 .preview-details { margin-top: 16px; border-top: 1px solid #edf2f8; padding-top: 12px; }
-.preview-details summary { cursor: pointer; font-size: 13px; font-weight: 650; color: #475569; line-height: 1.8; }
-.preview-details summary span { margin-left: 10px; color: #64748b; font-size: 12px; font-weight: 400; }
+.preview-details summary { cursor: pointer; font-size: var(--type-control); font-weight: var(--weight-semibold); color: #475569; line-height: 1.8; }
+.preview-details summary span { margin-left: 10px; color: #64748b; font-size: var(--type-caption); font-weight: 400; }
 .table-scroll { width: 100%; max-width: 100%; overflow: auto; border: 1px solid #e1eaf4; border-radius: 10px; margin-top: 12px; }
-.data-table { min-width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
-.data-table th { font-size: 12px; white-space: nowrap; background: #f3f7fc; color: #475569; padding: 12px 14px; border-bottom: 1px solid #e1eaf4; font-weight: 650; }
-.data-table td { font-size: 13px; padding: 11px 14px; border-bottom: 1px solid #edf2f7; max-width: 260px; white-space: nowrap; color: #475569; overflow: hidden; text-overflow: ellipsis; }
+.data-table { min-width: 100%; border-collapse: collapse; font-size: var(--type-table); text-align: left; }
+.data-table th { font-size: var(--type-table); white-space: nowrap; background: #f3f7fc; color: #475569; padding: 12px 14px; border-bottom: 1px solid #e1eaf4; font-weight: var(--weight-semibold); }
+.data-table td { font-size: var(--type-table); padding: 11px 14px; border-bottom: 1px solid #edf2f7; max-width: 260px; white-space: nowrap; color: #475569; overflow: hidden; text-overflow: ellipsis; }
 .data-table tbody tr:nth-child(even) { background: #fbfdff; }
 .data-table tbody tr:last-child td { border: 0; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 22px; margin-top: 22px; }
 .rules-fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 .rules-fieldset:disabled { opacity: .6; }
 .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: #f0f4f9; }
-.mode-switch button { cursor: pointer; border: 0; background: transparent; color: #64748b; font-size: 13px; font-weight: 650; padding: 12px; border-radius: 8px; }
+.mode-switch button { cursor: pointer; border: 0; background: transparent; color: #64748b; font-size: var(--type-control); font-weight: var(--weight-semibold); padding: 12px; border-radius: 8px; }
 .mode-switch button.active { background: #fff; color: #247dc2; box-shadow: 0 2px 7px #42658512; }
 .format-description { padding: 18px 0 0; }
-.format-description strong { font-size: 14px; color: #355b7a; }
-.format-description p { color: #64748b; font-size: 13px; line-height: 1.85; margin: 7px 0 14px; }
-.mapping-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; color: #64748b; }
-.text-button { padding: 4px 0; border: 0; background: none; font-size: 12px; color: #2d81bf; cursor: pointer; margin-left: 12px; }
+.format-description strong { font-size: var(--type-control); color: #355b7a; }
+.format-description p { color: #64748b; font-size: var(--type-body); line-height: var(--leading-body); margin: 7px 0 14px; }
+.mapping-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--type-caption); color: #64748b; }
+.text-button { padding: 4px 0; border: 0; background: none; font-size: var(--type-control); color: #2d81bf; cursor: pointer; margin-left: 12px; }
 .text-button:hover { color: #1c5f93; text-decoration: underline; }
 .mapping-scroll { max-height: 372px; }
 .mapping-table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
-.mapping-table th { padding: 12px 14px; background: #f4f8fc; color: #475569; font-size: 13px; position: sticky; top: 0; z-index: 1; border-bottom: 1px solid #e0e9f2; }
+.mapping-table th { padding: 12px 14px; background: #f4f8fc; color: #475569; font-size: var(--type-table); position: sticky; top: 0; z-index: 1; border-bottom: 1px solid #e0e9f2; }
 .mapping-table th:first-child { width: 48%; }
-.mapping-table td { border-bottom: 1px solid #edf2f7; padding: 12px 14px; font-size: 13px; }
+.mapping-table td { border-bottom: 1px solid #edf2f7; padding: 12px 14px; font-size: var(--type-table); }
 .mapping-table tr:last-child td { border: 0; }
-.mapping-table code { display: block; color: #64748b; font-size: 12px; margin-top: 5px; overflow-wrap: anywhere; line-height: 1.6; }
-.mapping-table small { display: block; color: #64748b; font-size: 12px; margin-top: 4px; }
-.field-label { font-size: 13px; color: #475569; }
-.required-mark, .optional-mark { font-size: 12px; margin-left: 4px; color: #64748b; border-radius: 3px; padding: 2px 3px; background: #f0f4f9; white-space: nowrap; }
+.mapping-table code { display: block; color: #64748b; font-size: var(--type-caption); margin-top: 5px; overflow-wrap: anywhere; line-height: 1.6; }
+.mapping-table small { display: block; color: #64748b; font-size: var(--type-caption); margin-top: 4px; }
+.field-label { font-size: var(--type-control); color: #475569; }
+.required-mark, .optional-mark { font-size: var(--type-note); margin-left: 4px; color: #64748b; border-radius: 3px; padding: 2px 3px; background: #f0f4f9; white-space: nowrap; }
 .required-mark { color: #5585af; background: #edf5fd; }
-select, input[type='text'], input[type='number'] { font: inherit; background: #fff; border: 1px solid #d6e1ed; border-radius: 6px; min-width: 0; width: 100%; height: 36px; color: #475569; padding: 0 9px; font-size: 13px; }
+select, input[type='text'], input[type='number'] { font: inherit; background: #fff; border: 1px solid #d6e1ed; border-radius: 6px; min-width: 0; width: 100%; height: 36px; color: #475569; padding: 0 9px; font-size: var(--type-control); }
 select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid #87b9e5; outline-offset: 2px; }
 select:disabled, input:disabled { background: #f5f7fa; color: #9aa9bb; }
 .rule-section { margin-top: 20px; padding-top: 18px; border-top: 1px solid #edf1f7; }
-.rule-section h4 { font-size: 13px; color: #475569; margin: 0 0 12px; line-height: 1.8; }
-.rule-section h4 span { color: #64748b; font-weight: 400; font-size: 12px; margin-left: 5px; }
+.rule-section h4 { font-size: var(--type-subheading); color: #475569; margin: 0 0 12px; line-height: var(--leading-heading); }
+.rule-section h4 span { color: #64748b; font-weight: 400; font-size: var(--type-caption); margin-left: 5px; }
 .check-options { display: flex; flex-direction: column; gap: 12px; }
-.checkbox-row { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #475569; line-height: 1.75; cursor: pointer; min-width: 0; }
+.checkbox-row { display: flex; align-items: flex-start; gap: 9px; font-size: var(--type-control); color: #475569; line-height: 1.75; cursor: pointer; min-width: 0; }
 .checkbox-row input[type='checkbox'] { accent-color: #2f82c3; margin: 3px 0 0; flex-shrink: 0; width: 13px; height: 13px; }
 .checkbox-row span { overflow-wrap: anywhere; }
-.checkbox-row small { display: inline; font-size: 12px; color: #64748b; margin-left: 5px; }
+.checkbox-row small { display: inline; font-size: var(--type-caption); color: #64748b; margin-left: 5px; }
 .range-row { display: flex; gap: 12px; align-items: end; }
-.range-row label { flex: 1; color: #64748b; font-size: 12px; display: flex; flex-direction: column; gap: 7px; }
+.range-row label { flex: 1; color: #64748b; font-size: var(--type-control); display: flex; flex-direction: column; gap: 7px; }
 .range-row > span { color: #a8b4c3; height: 34px; display: flex; align-items: center; }
 .filter-heading { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .filter-heading h4 { margin-bottom: 0; }
-.empty-filter { color: #64748b; font-size: 12px; margin: 14px 0 0; line-height: 1.7; }
+.empty-filter { color: #64748b; font-size: var(--type-caption); margin: 14px 0 0; line-height: 1.7; }
 .filter-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 24px; gap: 8px; margin-top: 10px; align-items: center; }
 .remove-filter { font-size: 19px; color: #98a8b9; border: 0; background: none; cursor: pointer; padding: 0; }
 .remove-filter:hover { color: #d17070; }
-.no-filter-value { font-size: 12px; color: #64748b; }
+.no-filter-value { font-size: var(--type-caption); color: #64748b; }
 .semantic-confirm { padding: 14px; background: #f3f8fd; border: 1px solid #deebf7; border-radius: 10px; margin-top: 22px; }
 .semantic-confirm .checkbox-row { color: #4d7596; }
-.semantic-confirm p { font-size: 12px; line-height: 1.85; color: #64748b; margin: 9px 0 0 22px; }
+.semantic-confirm p { font-size: var(--type-caption); line-height: 1.85; color: #64748b; margin: 9px 0 0 22px; }
 .system-quality-options { display: grid; gap: 12px; }
 .system-quality-options h4 { margin-bottom: 0; }
 .system-quality-options .checkbox-row small { display: block; margin: 2px 0 0; }
 .recovery-panel { border: 1px solid #deebf7; background: #f7fbff; border-radius: 12px; padding: 20px; margin: 16px 0; }
 .recovery-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
-.recovery-heading h4 { margin: 0 0 7px; font-size: 14px; color: #345f83; }
-.recovery-heading p { font-size: 12px; line-height: 1.85; color: #64748b; margin: 0; max-width: 700px; }
-.secondary-button { border: 1px solid #c8ddec; border-radius: 8px; color: #36739e; background: #fff; padding: 10px 14px; font-size: 12px; font-weight: 650; cursor: pointer; flex-shrink: 0; }
+.recovery-heading h4 { margin: 0 0 7px; font-size: var(--type-subheading); color: #345f83; }
+.recovery-heading p { font-size: var(--type-caption); line-height: 1.85; color: #64748b; margin: 0; max-width: 700px; }
+.secondary-button { border: 1px solid #c8ddec; border-radius: 8px; color: #36739e; background: #fff; padding: 10px 14px; font-size: var(--type-control); font-weight: var(--weight-semibold); cursor: pointer; flex-shrink: 0; }
 .secondary-button:hover { border-color: #73a9d2; background: #f0f7fe; }
 .result-semantic-confirm { margin: 16px 0; padding: 14px; border: 1px solid #d8e8f5; border-radius: 8px; background: #fff; }
 .result-semantic-confirm small { display: block; margin: 3px 0 0; }
 .quality-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
 .quality-summary > div { display: flex; flex-direction: column; gap: 7px; padding-right: 12px; border-right: 1px solid #e1eaf3; }
 .quality-summary > div:last-child { border-right: 0; }
-.quality-summary span { font-size: 12px; color: #64748b; }
-.quality-summary strong { font-size: 22px; font-weight: 700; color: #3e6688; }
+.quality-summary span { font-size: var(--type-caption); color: #64748b; }
+.quality-summary strong { font-size: 22px; font-weight: var(--weight-bold); color: #3e6688; }
 .quality-reasons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
-.quality-reasons > span { border: 1px solid #eee1cc; background: #fffaf3; color: #98713d; border-radius: 5px; padding: 5px 8px; font-size: 12px; line-height: 1.8; }
-.quality-reasons small { flex-basis: 100%; color: #64748b; font-size: 12px; line-height: 1.8; }
+.quality-reasons > span { border: 1px solid #eee1cc; background: #fffaf3; color: #98713d; border-radius: 5px; padding: 5px 8px; font-size: var(--type-caption); line-height: 1.8; }
+.quality-reasons small { flex-basis: 100%; color: #64748b; font-size: var(--type-caption); line-height: 1.8; }
 .recovery-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
 .recovery-actions .primary-button { width: auto; padding: 11px 14px; }
-.recovery-actions > span { color: #64748b; font-size: 12px; line-height: 1.8; }
+.recovery-actions > span { color: #64748b; font-size: var(--type-caption); line-height: 1.8; }
 .invalid-preview { margin-top: 16px; padding-top: 12px; border-top: 1px solid #e2ecf5; }
-.invalid-preview summary { cursor: pointer; font-size: 12px; color: #547695; }
-.invalid-preview ul { margin: 12px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; color: #64748b; font-size: 12px; line-height: 1.85; }
+.invalid-preview summary { cursor: pointer; font-size: var(--type-control); color: #547695; }
+.invalid-preview ul { margin: 12px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; color: #64748b; font-size: var(--type-caption); line-height: 1.85; }
 .action-column { position: sticky; top: 22px; display: grid; gap: 18px; min-width: 0; }
-.action-panel h3 { font-size: 17px; margin: 10px 0; color: #294e6e; }
-.action-panel > p { font-size: 13px; color: #64748b; line-height: 1.85; margin: 0; }
+.action-panel h3 { font-size: var(--type-section); margin: 10px 0; color: #294e6e; }
+.action-panel > p { font-size: var(--type-body); color: #64748b; line-height: var(--leading-body); margin: 0; }
 .action-summary { display: flex; flex-direction: column; gap: 15px; margin: 22px 0; padding: 18px 0; border-block: 1px solid #edf2f8; }
-.action-summary span { font-size: 12px; color: #64748b; display: flex; justify-content: space-between; gap: 10px; }
-.action-summary strong { font-size: 12px; color: #475569; font-weight: 650; }
-.primary-button { border: 0; border-radius: 8px; background: #277fc0; color: #fff; padding: 13px 16px; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; font-size: 13px; font-weight: 650; cursor: pointer; box-shadow: 0 3px 8px #247cb918; transition: background .15s; }
+.action-summary span { font-size: var(--type-caption); color: #64748b; display: flex; justify-content: space-between; gap: 10px; }
+.action-summary strong { font-size: var(--type-caption); color: #475569; font-weight: var(--weight-semibold); }
+.primary-button { border: 0; border-radius: 8px; background: #277fc0; color: #fff; padding: 13px 16px; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; font-size: var(--type-control); font-weight: var(--weight-semibold); cursor: pointer; box-shadow: 0 3px 8px #247cb918; transition: background .15s; }
 .primary-button:hover { background: #1e6ba4; }
 button:disabled { cursor: not-allowed; opacity: .55; }
-.action-panel .action-footnote { font-size: 12px; text-align: center; margin-top: 10px; }
-.action-panel .action-status { color: #936d32; font-size: 12px; margin-top: 12px; }
-.help-panel h4 { font-size: 13px; margin: 0 0 10px; color: #475569; }
-.help-panel p, .help-panel li { color: #64748b; font-size: 12px; line-height: 1.9; overflow-wrap: anywhere; }
+.action-panel .action-footnote { font-size: var(--type-caption); text-align: center; margin-top: 10px; }
+.action-panel .action-status { color: #936d32; font-size: var(--type-caption); margin-top: 12px; }
+.help-panel h4 { font-size: var(--type-subheading); margin: 0 0 10px; color: #475569; }
+.help-panel p, .help-panel li { color: #64748b; font-size: var(--type-body); line-height: var(--leading-body); overflow-wrap: anywhere; }
 .help-panel ul { padding-left: 16px; margin: 12px 0; }
 .help-panel li { margin: 7px 0; }
-.help-link { text-decoration: none; color: #2e75a8; font-size: 12px; line-height: 1.7; display: block; padding-top: 12px; border-top: 1px solid #edf2f7; }
+.help-link { text-decoration: none; color: #2e75a8; font-size: var(--type-control); line-height: 1.7; display: block; padding-top: 12px; border-top: 1px solid #edf2f7; }
 .help-panel .error-text { color: #bd6565; }
 .process-alert { margin-top: 22px; }
 .result-panel { margin-top: 24px; scroll-margin-top: 20px; }
@@ -556,31 +608,30 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .result-stats { display: grid; grid-template-columns: 1fr 1fr .8fr 1.5fr; gap: 12px; padding: 18px 0; margin-bottom: 16px; border-block: 1px solid #edf2f7; }
 .result-stats > div { display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #edf2f7; padding-right: 12px; }
 .result-stats > div:last-child { border: 0; }
-.result-stats span { color: #64748b; font-size: 12px; }
+.result-stats span { color: #64748b; font-size: var(--type-caption); }
 .result-stats strong { font-size: 25px; color: #345f83; }
-.result-stats small { font-size: 12px; font-weight: 400; color: #64748b; }
-.result-stats .status-text { font-size: 13px; color: #94713c; line-height: 2; }
+.result-stats small { font-size: var(--type-caption); font-weight: 400; color: #64748b; }
+.result-stats .status-text { font-size: var(--type-caption); color: #94713c; line-height: 2; }
 .result-stats .status-text.ready { color: #448675; }
 .result-caption { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 22px; }
-.result-caption h4 { margin: 0; font-size: 13px; color: #475569; }
-.result-caption span { font-size: 12px; color: #64748b; line-height: 1.7; }
+.result-caption h4 { margin: 0; font-size: var(--type-subheading); color: #475569; }
+.result-caption span { font-size: var(--type-caption); color: #64748b; line-height: 1.7; }
 .result-table { max-height: 350px; }
 .result-table th { position: sticky; top: 0; }
 .audit-table { width: 100%; border-collapse: collapse; text-align: left; }
-.audit-table th, .audit-table td { padding: 12px 15px; font-size: 13px; border-bottom: 1px solid #edf2f8; color: #475569; }
-.audit-table th { background: #f7fafd; color: #475569; font-weight: 650; }
+.audit-table th, .audit-table td { padding: 12px 15px; font-size: var(--type-table); border-bottom: 1px solid #edf2f8; color: #475569; }
+.audit-table th { background: #f7fafd; color: #475569; font-weight: var(--weight-semibold); }
 .audit-table th:not(:first-child), .audit-table td:not(:first-child) { text-align: right; }
-.audit-table th:last-child, .audit-table td:last-child { text-align: left; font-size: 12px; max-width: 240px; overflow-wrap: anywhere; color: #64748b; }
+.audit-table th:last-child, .audit-table td:last-child { text-align: left; font-size: var(--type-table); max-width: 240px; overflow-wrap: anywhere; color: #64748b; }
 .audit-table tr:last-child td { border: 0; }
-.notice-list, .warning-note { font-size: 13px; color: #936b32; line-height: 1.8; background: #fffaf3; padding: 10px 14px; border-radius: 8px; margin-top: 14px; }
+.notice-list, .warning-note { font-size: var(--type-body); color: #936b32; line-height: var(--leading-body); background: #fffaf3; padding: 10px 14px; border-radius: 8px; margin-top: 14px; }
 .notice-list p { margin: 4px 0; }
 .missing-columns { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-.missing-columns code { background: #ffffff8a; padding: 2px 4px; border-radius: 4px; font-size: 12px; }
-.result-boundary { font-size: 12px; line-height: 1.85; color: #64748b; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid #edf2f7; }
-.page-footer { text-align: center; color: #64748b; font-size: 12px; letter-spacing: .5px; padding: 24px 0 12px; }
-@media (max-width: 1450px) { .workspace-grid { grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; } .page-container { padding: 26px 28px 16px; } .panel { padding: 22px; } .page-intro h2 { font-size: 23px; } .intro-badge { padding: 14px; } }
-@media (max-width: 1240px) { .workspace-grid { grid-template-columns: minmax(0, 1fr); } .action-column { position: static; grid-template-columns: 1fr 1fr; } .action-panel .action-summary { margin: 14px 0; gap: 10px; padding: 12px 0; } .source-stats { flex-basis: 170px; padding: 12px 0; } .source-stats > div { padding: 0 10px; } .page-header { padding: 18px 28px; } .intro-badge { display: none; } .recovery-heading { flex-wrap: wrap; gap: 12px; } }
-@media (max-width: 1050px) { .page-container { padding: 24px 22px 16px; } .page-header { padding: 18px 22px; gap: 10px; } .page-header h1 { font-size: 17px; } .return-link { font-size: 12px; } .section-heading { align-items: flex-start; } .source-upload-row { flex-wrap: wrap; gap: 12px; } .source-stats { flex-basis: 100%; display: flex; gap: 25px; } .source-stats > div { flex: 1; flex-direction: row; align-items: center; justify-content: space-between; } .source-stats strong { font-size: 20px; } .section-heading .subtle { max-width: 230px; } }
+.missing-columns code { background: #ffffff8a; padding: 2px 4px; border-radius: 4px; font-size: var(--type-caption); }
+.result-boundary { font-size: var(--type-caption); line-height: 1.85; color: #64748b; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid #edf2f7; }
+@media (max-width: 1450px) { .workspace-grid { grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; } .page-container { padding: 26px 28px 16px; } .panel { padding: 22px; } }
+@media (max-width: 1240px) { .workspace-grid { grid-template-columns: minmax(0, 1fr); } .action-column { position: static; grid-template-columns: 1fr 1fr; } .action-panel .action-summary { margin: 14px 0; gap: 10px; padding: 12px 0; } .page-header { padding: 18px 28px; } .recovery-heading { flex-wrap: wrap; gap: 12px; } }
+@media (max-width: 1050px) { .page-container { padding: 24px 22px 16px; } .page-header { padding: 18px 22px; gap: 10px; } .page-header h1 { font-size: var(--type-subheading); } .return-link { font-size: var(--type-caption); } .section-heading { align-items: flex-start; } .source-upload-row { flex-wrap: wrap; gap: 12px; } .source-stats { flex-basis: 100%; display: flex; gap: 25px; } .source-stats > div { flex: 1; flex-direction: row; align-items: center; justify-content: space-between; } .source-stats strong { font-size: 20px; } .section-heading .subtle { max-width: 230px; } }
 
 /* Mobile editing keeps fields usable and large tables inside their own viewport. */
 @media screen {
@@ -608,29 +659,29 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 @media screen and (max-width: 720px) {
   .page-header { padding: 16px; min-height: 0; gap: 10px; }
   .home-link { min-height: 32px; }
-  .page-header h1 { flex-basis: calc(100% - 105px); font-size: 16px; line-height: 1.6; }
+  .page-header h1 { flex-basis: calc(100% - 105px); font-size: var(--type-subheading); line-height: var(--leading-heading); }
   .header-divider { display: none; }
-  .return-link { margin-left: 0; flex-basis: 100%; white-space: normal; min-height: 32px; font-size: 12px; }
+  .return-link { margin-left: 0; flex-basis: 100%; white-space: normal; min-height: 32px; font-size: var(--type-caption); }
   .page-container { padding: 22px 14px 18px; }
   .page-intro { margin: 0 0 20px; }
-  .page-intro h2 { font-size: 22px; }
-  .page-intro p { font-size: 13px; }
+  .page-intro h2 { font-size: var(--type-title); }
+  .page-intro p { font-size: var(--type-body); }
   .panel { padding: 20px 16px; border-radius: 12px; }
   .section-heading { gap: 10px; margin-bottom: 16px; }
   .section-heading > div { min-width: 0; gap: 8px; }
   .section-number { flex-shrink: 0; }
-  .section-heading h3 { font-size: 15px; }
-  .section-heading .subtle { flex-basis: 100%; font-size: 11px; }
+  .section-heading h3 { font-size: var(--type-section); }
+  .section-heading .subtle { flex-basis: 100%; font-size: var(--type-caption); }
   .upload-zone { padding: 18px 14px; gap: 10px; flex-wrap: wrap; }
-  .upload-zone > .el-icon { font-size: 26px; }
-  .upload-zone > span:nth-child(2) { flex-basis: calc(100% - 40px); }
-  .upload-link { display: block; margin-left: 36px; padding-top: 2px; min-height: 30px; }
+  .upload-mark { align-self: flex-start; }
+  .upload-copy { flex-basis: calc(100% - 51px); }
+  .upload-link { margin-left: 49px; }
   .source-stats { gap: 12px; }
-  .source-stats > div { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .source-stats > div { justify-content: flex-start; gap: 8px; }
   .preview-details summary span { display: block; margin: 5px 0 0; }
   .workspace-grid { margin-top: 16px; gap: 16px; }
   .action-column { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .mode-switch button { min-height: 44px; padding: 11px 6px; font-size: 12px; }
+  .mode-switch button { min-height: 44px; padding: 11px 6px; font-size: var(--type-control); }
   .mapping-toolbar { flex-wrap: wrap; gap: 8px; line-height: 1.8; }
   .mapping-toolbar .text-button { margin-left: 0; }
   .mapping-toolbar > div { display: flex; gap: 16px; }
@@ -656,12 +707,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .recovery-heading .secondary-button, .download-button, .recovery-actions .primary-button, .recovery-actions .secondary-button { width: 100%; min-height: 44px; white-space: normal; line-height: 1.6; }
   .result-semantic-confirm { padding: 12px; }
   .result-caption { flex-direction: column; align-items: flex-start; gap: 6px; }
-  .result-stats .status-text { font-size: 12px; line-height: 1.8; }
+  .result-stats .status-text { font-size: var(--type-caption); line-height: 1.8; }
   .quality-summary strong, .result-stats strong { font-size: 22px; }
   .quality-reasons > span { max-width: 100%; overflow-wrap: anywhere; }
   .missing-columns code { overflow-wrap: anywhere; }
   .result-panel { scroll-margin-top: 16px; }
-  .page-footer { font-size: 10px; line-height: 1.8; padding: 22px 0 8px; }
+  .page-footer { font-size: var(--type-caption); line-height: 1.8; padding: 22px 0 8px; }
 }
 @media screen and (max-width: 380px) {
   .page-header h1 { flex-basis: 100%; }

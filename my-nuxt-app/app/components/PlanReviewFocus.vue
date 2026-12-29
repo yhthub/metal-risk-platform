@@ -48,15 +48,15 @@ function update(key: Key, event: Event) {
 
 <style scoped>
 .review-focus { color: #24354e; background: #fff; border: 1px solid #d4dfe8; border-radius: 12px; padding: 21px 24px; }
-.section-head h3 { margin: 0; font-size: 18px; font-weight: 700; }
-.section-head p { margin: 4px 0 12px; color: #53677a; font-size: 13px; }
+.section-head h3 { margin: 0; font-size: var(--type-section); font-weight: var(--weight-bold); }
+.section-head p { margin: 4px 0 12px; color: #53677a; font-size: var(--type-body); }
 .review-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid #e3e9ef; }
-.review-material { display: grid; gap: 3px; font-size: 14px; }
-.review-material span, .report-status { color: #53677a; font-size: 12px; }
-select { border: 1px solid #aabccc; color: #2a4465; background: #fff; border-radius: 6px; padding: 6px 10px; min-height: 34px; font: inherit; font-size: 13px; }
+.review-material { display: grid; gap: 3px; font-size: var(--type-body); }
+.review-material span, .report-status { color: #53677a; font-size: var(--type-caption); }
+select { border: 1px solid #aabccc; color: #2a4465; background: #fff; border-radius: 6px; padding: 6px 10px; min-height: 34px; font: inherit; font-size: var(--type-control); }
 .next-actions { border-left: 3px solid #37827b; background: #f0f7f6; padding: 10px 14px; margin-top: 4px; }
-.next-actions h4 { margin: 0 0 4px; color: #245e58; font-size: 13px; }
-.next-actions p, .next-actions ul { margin: 0; line-height: 1.7; color: #344a51; font-size: 13px; }
+.next-actions h4 { margin: 0 0 4px; color: #245e58; font-size: var(--type-subheading); }
+.next-actions p, .next-actions ul { margin: 0; line-height: var(--leading-body); color: #344a51; font-size: var(--type-body); }
 .next-actions ul { padding-left: 1.25em; list-style: disc; }
 @media(max-width: 650px) { .review-focus { padding: 17px 14px; } select { min-height: 44px; } }
 @media print { .review-focus { margin: 16px 0; color: #172b42; } .review-row, .next-actions { break-inside: avoid; } }

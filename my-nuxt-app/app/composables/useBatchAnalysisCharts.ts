@@ -16,11 +16,12 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       animationDuration: 900,
       animationDurationUpdate: 500,
       animationEasing: 'cubicOut',
+      ...option,
       textStyle: {
         color: '#475569',
-        fontFamily: 'Inter, "Microsoft YaHei", sans-serif'
-      },
-      ...option
+        ...option.textStyle,
+        fontFamily: element.ownerDocument?.defaultView?.getComputedStyle(element).fontFamily || 'sans-serif'
+      }
     })
     charts.push(chart)
   }
@@ -85,7 +86,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
         show: true,
         formatter: (params: any) => params.data[2]?.toFixed(2) ?? 'NA',
         color: (params: any) => Math.abs(params.data[2] || 0) >= 0.5 ? '#FFFFFF' : '#334155',
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: 'bold'
       },
       itemStyle: { borderWidth: 3, borderColor: '#fff', borderRadius: 5 },
@@ -101,7 +102,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
   const quartiles = analysis.quartiles
   createChart('batchChartQuartile', {
     tooltip: { ...tooltipStyle, trigger: 'axis', axisPointer: { type: 'shadow' } },
-    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10, fontWeight: 600 } },
+    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12, fontWeight: 600 } },
     grid: { left: '16%', right: '5%', bottom: '15%', top: '20%' },
     xAxis: {
       type: 'category',
@@ -177,7 +178,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       trigger: 'item',
       formatter: (params: any) => `${params.seriesName}<br/>PC1: ${params.data[0]}<br/>PC2: ${params.data[1]}`
     },
-    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
+    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12 } },
     grid: { left: '15%', right: '10%', bottom: '15%', top: '18%' },
     xAxis: {
       type: 'value',
@@ -210,7 +211,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
   const completeness = analysis.completeness
   createChart('batchChartMissing', {
     tooltip: { ...tooltipStyle, trigger: 'axis', axisPointer: { type: 'shadow' } },
-    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
+    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12 } },
     grid: { left: '15%', right: '5%', bottom: '15%', top: '18%' },
     xAxis: {
       type: 'value',
@@ -253,7 +254,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
   const density = analysis.density
   createChart('batchChartDensity', {
     tooltip: { ...tooltipStyle, trigger: 'axis' },
-    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
+    legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12 } },
     grid: { left: '15%', right: '5%', bottom: '15%', top: '20%' },
     xAxis: {
       type: 'category',
@@ -283,13 +284,13 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
   const histogram = analysis.histogram
   createChart('batchChartParallel', {
     tooltip: { ...tooltipStyle, trigger: 'axis', axisPointer: { type: 'shadow' } },
-    legend: { type: 'scroll', top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
+    legend: { type: 'scroll', top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12 } },
     grid: { left: '15%', right: '5%', bottom: '15%', top: '20%' },
     xAxis: {
       type: 'category',
       data: histogram.labels,
       axisTick: { show: false },
-      axisLabel: { fontWeight: 'bold', fontSize: 10, rotate: 20 }
+      axisLabel: { fontWeight: 'bold', fontSize: 12, rotate: 20 }
     },
     yAxis: { type: 'value', name: '样本数（人）', splitLine },
     series: histogram.series.map((item: any, index: number) => ({
@@ -352,7 +353,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       bottom: '2%',
       itemWidth: 10,
       itemHeight: 10,
-      textStyle: { fontSize: 11, fontWeight: 600 }
+      textStyle: { fontSize: 12, fontWeight: 600 }
     },
     series: [{
       type: 'pie',
@@ -360,7 +361,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       center: ['50%', '45%'],
       avoidLabelOverlap: true,
       itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 3 },
-      label: { show: true, formatter: '{b}\n{d}%', fontWeight: 'bold', fontSize: 11 },
+      label: { show: true, formatter: '{b}\n{d}%', fontWeight: 'bold', fontSize: 12 },
       labelLine: { show: true, length: 8, length2: 12 },
       emphasis: {
         scaleSize: 8,
@@ -382,7 +383,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       type: 'category',
       data: demographics.education.map((item: any) => item.name),
       axisTick: { show: false },
-      axisLabel: { fontWeight: 'bold', fontSize: 10 }
+      axisLabel: { fontWeight: 'bold', fontSize: 12 }
     },
     series: [{
       type: 'bar',
@@ -410,7 +411,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
         position: 'right',
         formatter: '{c} 人',
         color: '#475569',
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 'bold'
       }
     }]
@@ -424,7 +425,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       type: 'category',
       data: demographics.income.map((item: any) => item.name),
       axisTick: { show: false },
-      axisLabel: { fontWeight: 'bold', fontSize: 10 }
+      axisLabel: { fontWeight: 'bold', fontSize: 12 }
     },
     yAxis: { type: 'value', name: '人数', splitLine },
     series: [
@@ -435,7 +436,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
         barWidth: '45%',
         data: demographics.income.map((item: any) => item.male),
         itemStyle: { color: '#3B82F6' },
-        label: { show: true, color: '#FFFFFF', fontWeight: 'bold', fontSize: 10 }
+        label: { show: true, color: '#FFFFFF', fontWeight: 'bold', fontSize: 12 }
       },
       {
         name: '女性',
@@ -444,7 +445,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
         barWidth: '45%',
         data: demographics.income.map((item: any) => item.female),
         itemStyle: { color: '#EC4899', borderRadius: [4, 4, 0, 0] },
-        label: { show: true, color: '#FFFFFF', fontWeight: 'bold', fontSize: 10 }
+        label: { show: true, color: '#FFFFFF', fontWeight: 'bold', fontSize: 12 }
       }
     ]
   })

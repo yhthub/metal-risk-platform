@@ -1,5 +1,53 @@
 @import "tailwindcss";
-/* @import "@nuxt/ui"; */
+
+/* Semantic sizes use rem so the browser's preferred text size remains effective. */
+html:root {
+  --font-ui: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --type-title: 1.875rem;
+  --type-section: 1.25rem;
+  --type-subheading: 1rem;
+  --type-reading: 1rem;
+  --type-body: .9375rem;
+  --type-control: .875rem;
+  --type-table: .875rem;
+  --type-caption: .8125rem;
+  --type-note: .75rem;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-heading: 1.35;
+  --leading-body: 1.65;
+
+  /* Element Plus overlays are teleported to body, outside the workspace shell. */
+  --el-font-family: var(--font-ui);
+  --el-font-size-extra-large: var(--type-section);
+  --el-font-size-large: 1.125rem;
+  --el-font-size-medium: var(--type-subheading);
+  --el-font-size-base: var(--type-control);
+  --el-font-size-small: var(--type-caption);
+  --el-font-size-extra-small: var(--type-note);
+  --el-font-weight-primary: var(--weight-medium);
+  font-family: var(--font-ui);
+}
+@media screen and (max-width: 600px) {
+  html:root {
+    --type-title: 1.5rem;
+    --type-section: 1.125rem;
+  }
+}
+body {
+  font-family: var(--font-ui);
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+}
+:where(button, input, select, textarea) { font-family: inherit; }
+:where(.application-root) :where(h1, h2, h3, h4) {
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-heading);
+}
+:where(code, pre, kbd, samp) { font-family: var(--font-mono); }
+
 /* 解决图标被 Tailwind 4 无限放大的问题 */
 /* 只针对 Element Plus 的图标进行防御，不再误伤原生 svg 图表 */
 .el-icon svg {

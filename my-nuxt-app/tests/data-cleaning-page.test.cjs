@@ -44,7 +44,7 @@ function createPage(overrides = {}, browser = {}) {
     setTimeout: callback => { callback(); return 1 }
   })
   vm.runInContext(`${script}\nglobalThis.page = {
-    loadSchema, selectSourceFile, requestDemo, loadDemo, restoreExactMappings, setAllColumns, addFilter, validateSettings, runCleaning, downloadResult,
+    loadSchema, selectSourceFile, dropSourceFiles, requestDemo, loadDemo, restoreExactMappings, setAllColumns, addFilter, validateSettings, runCleaning, downloadResult,
     confirmAndRecheck, keepOnlyRequiredColumns, removeInvalidSystemRows, qualityReasonText, auditLabel,
     schema, schemaError, sourceFile, sourceInfo, sourceError, mode, systemMappings, customColumns,
     rowStart, rowEnd, filters, trimText, dropBlankRows, dropDuplicates, confirmSystemSemantics,
@@ -214,6 +214,28 @@ test('unsupported XLS and oversized files never reach inspection API', async () 
   assert.match(page.sourceError.value, /超过 25 MB/)
   assert.equal(calls.inspect.length, 0)
   assert.equal(page.canPreview.value, false)
+})
+
+test('a rejected drop leaves the confirmed file, mapping and downloadable preview intact', async () => {
+  const { page } = await completeSystemPage({
+    inspectCleaningFile: async file => file.name === 'broken.xlsx' ? failure('工作簿读取失败') : ok(structuredClone(inspection))
+  })
+  await page.runCleaning()
+  const originalFile = page.sourceFile.value
+  const originalPreview = page.result.value
+  const rejectedDrops = [
+    { names: ['one.csv', 'two.csv'], message: /一份文件/ },
+    { names: ['broken.xlsx'], message: /工作簿读取失败/ }
+  ]
+  for (const { names, message } of rejectedDrops) {
+    const files = names.map(name => ({ name, size: 100 }))
+    await page.dropSourceFiles({ dataTransfer: { files } })
+    assert.match(page.sourceError.value, message)
+    assert.equal(page.sourceFile.value, originalFile)
+    assert.equal(page.result.value, originalPreview)
+    assert.equal(page.systemMappings.PBCD_J__LBXBPB, 'lead')
+    assert.equal(page.canDownload.value, true)
+  }
 })
 
 test('schema failure blocks system mode but allows independently inspected custom output', async () => {

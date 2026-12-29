@@ -1,5 +1,6 @@
 export default defineNuxtConfig({
   buildDir: '.nuxt',
+  app: { head: { htmlAttrs: { lang: 'zh-CN' } } },
   compatibilityDate: '2024-11-01',
   devtools: { enabled: true },
   runtimeConfig: {

@@ -41,10 +41,12 @@ defineProps<{ name: 'intake' | 'organize' | 'risk' | 'causal' | 'plan' | 'qa' }>
   box-sizing: border-box;
   display: block;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 29px;
+  height: 29px;
   padding: 4px;
-  color: inherit;
+  border-radius: 7px;
+  color: var(--nav-icon-ink, #405e76);
+  background: var(--nav-icon-bg, #edf2f6);
 }
-.accent { stroke: #4e7a7d; }
+.accent { stroke: var(--nav-icon-accent, #287c79); }
 </style>

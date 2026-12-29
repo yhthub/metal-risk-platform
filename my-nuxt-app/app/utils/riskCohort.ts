@@ -130,7 +130,7 @@ export function buildCohortCoverageOption(result: CohortPredictionResponse): Cha
       progress: { show: true, width: 15, itemStyle: { color: RISK_PALETTE.green } }, axisLine: { lineStyle: { width: 15, color: [[1, '#E5EDF7']] } },
       pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
       detail: { offsetCenter: [0, '11%'], fontSize: 28, color: RISK_PALETTE.green, formatter: (value: number) => formatPredictionNumber(value, 1) + '%' },
-      data: [{ value: percentage, name: result.processed_records + ' / ' + result.total_records + ' 人', title: { offsetCenter: [0, '40%'], fontSize: 11, color: '#64748B' } }] }] }
+      data: [{ value: percentage, name: result.processed_records + ' / ' + result.total_records + ' 人', title: { offsetCenter: [0, '40%'], fontSize: 12, color: '#64748B' } }] }] }
 }
 
 export function buildCohortDistributionOption(result: CohortPredictionResponse, target: string): ChartOption | null {
@@ -139,7 +139,7 @@ export function buildCohortDistributionOption(result: CohortPredictionResponse, 
     || histogram.counts.reduce((a, b) => a + b, 0) !== view.estimated_count) return null
   const labels = histogram.counts.map((_, index) => formatPredictionNumber(histogram.bin_edges[index], 2) + '–' + formatPredictionNumber(histogram.bin_edges[index + 1], 2))
   return { tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (params: any[]) => params.map(item => html(item.name) + ' ' + html(view.unit) + '<br/>' + item.value + ' 人；全部有效估计，不是实测患病人数').join('<br/>') },
-    grid: { left: 45, right: 20, top: 30, bottom: 75 }, xAxis: { type: 'category', data: labels, axisLabel: { rotate: 35, fontSize: 9 }, name: view.unit, nameLocation: 'middle', nameGap: 61 },
+    grid: { left: 45, right: 20, top: 30, bottom: 75 }, xAxis: { type: 'category', data: labels, axisLabel: { rotate: 35, fontSize: 12 }, name: view.unit, nameLocation: 'middle', nameGap: 61 },
     yAxis: { type: 'value', minInterval: 1, name: '人数', splitLine: { lineStyle: { type: 'dashed' } } },
     series: [{ type: 'bar', name: '估计值分布', data: histogram.counts, barCategoryGap: '3%', itemStyle: { color: chartGradient(RISK_PALETTE.orange, RISK_PALETTE.gold, true), borderRadius: [3, 3, 0, 0] } }] }
 }
@@ -153,7 +153,7 @@ export function buildCohortGroupOption(result: CohortPredictionResponse, target:
     const group = groups[item.dataIndex]
     return html(group.label_zh) + '<br/>有效估计 ' + group.estimated_count + ' 人<br/>均值：' + formatPredictionNumber(group.mean_prediction) + ' ' + html(view.unit) + '<br/>组间描述，未调整混杂，不是因果效应'
   }).join('<br/>') }, grid: { left: 50, right: 24, top: 30, bottom: 48 },
-    xAxis: { type: 'category', data: groups.map(group => groupBy === 'age' ? group.label_zh.split('（')[0] : group.label_zh), axisLabel: { interval: 0, fontSize: 10 } },
+    xAxis: { type: 'category', data: groups.map(group => groupBy === 'age' ? group.label_zh.split('（')[0] : group.label_zh), axisLabel: { interval: 0, fontSize: 12 } },
     yAxis: { type: 'value', name: view.unit, splitLine: { lineStyle: { type: 'dashed' } } },
     series: [{ type: 'bar', name: view.label_zh + '均值', barMaxWidth: 48, data: groups.map(group => finite(group.mean_prediction) ? group.mean_prediction : null),
       itemStyle: { color: (item: { dataIndex: number }) => (groupBy === 'gender' ? [RISK_PALETTE.blue, RISK_PALETTE.orange] : [RISK_PALETTE.green, RISK_PALETTE.blue, RISK_PALETTE.amber])[item.dataIndex % (groupBy === 'gender' ? 2 : 3)], borderRadius: [3, 3, 0, 0] }, label: { show: true, position: 'top', formatter: (item: any) => formatPredictionNumber(item.value) } }] }

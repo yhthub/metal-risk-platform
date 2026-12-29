@@ -101,9 +101,9 @@ watch([() => props.status, () => props.entries], ([status, entries], previous) =
 .progress-orbit { position: absolute; inset: 0; border: 1px solid #dce8f0; border-radius: 50%; }
 .progress-symbol { width: 23px; height: 23px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .progress-heading { flex: 1; min-width: 0; }
-.progress-title { display: flex; align-items: center; gap: 8px; color: var(--progress-ink); font-size: 15px; font-weight: 650; line-height: 1.6; }
-.progress-caption { display: block; color: #738698; font-size: 11px; line-height: 1.6; margin-top: 2px; }
-.progress-toggle { color: #59778e; font-size: 12px; white-space: nowrap; }
+.progress-title { display: flex; align-items: center; gap: 8px; color: var(--progress-ink); font-size: var(--type-subheading); font-weight: var(--weight-semibold); line-height: var(--leading-heading); }
+.progress-caption { display: block; color: #738698; font-size: var(--type-caption); line-height: 1.6; margin-top: 2px; }
+.progress-toggle { color: #59778e; font-size: var(--type-control); white-space: nowrap; }
 .progress-chevron { flex: none; width: 16px; height: 16px; stroke: #6b8da4; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform .24s ease; }
 .is-expanded .progress-chevron { transform: rotate(180deg); }
 .progress-reveal { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s ease, opacity .2s ease; opacity: 0; }
@@ -112,7 +112,7 @@ watch([() => props.status, () => props.entries], ([status, entries], previous) =
 .is-expanded .progress-clip { visibility: visible; }
 .progress-content { padding: 0 24px 21px 38px; }
 .progress-timeline { padding: 0; margin: 0; list-style: none; }
-.progress-step { position: relative; padding: 0 0 15px 31px; font-size: 13px; color: #567084; line-height: 1.8; overflow-wrap: anywhere; }
+.progress-step { position: relative; padding: 0 0 15px 31px; font-size: var(--type-subheading); color: #567084; line-height: var(--leading-heading); overflow-wrap: anywhere; }
 .progress-step:last-child { padding-bottom: 0; }
 .progress-step:not(:last-child)::after { content: ''; position: absolute; left: 0; top: 12px; bottom: -12px; width: 1px; background: #cddfea; }
 .step-dot { position: absolute; z-index: 1; left: -3px; top: 9px; width: 7px; height: 7px; box-sizing: border-box; border: 1.5px solid #7da3bb; border-radius: 50%; background: #f7fafd; }
@@ -120,7 +120,7 @@ watch([() => props.status, () => props.entries], ([status, entries], previous) =
 .is-expanded .progress-step { animation: record-arrive .38s ease-out both; animation-delay: var(--step-delay, 0ms); }
 .progress-active { color: #315d7e; }
 .progress-active .step-dot { background: #568ba8; border-color: #568ba8; }
-.step-detail { display: block; margin-top: 3px; color: #728a9b; font-size: 12px; }
+.step-detail { display: block; margin-top: 3px; color: #728a9b; font-size: var(--type-body); }
 .waiting-trace { display: block; position: relative; width: min(220px,80%); height: 3px; margin-top: 10px; overflow: hidden; border-radius: 4px; background: #e3edf3; }
 .waiting-trace::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,transparent,#6c9eb5, #8eb7b7,transparent); transform: translateX(-100%); animation: request-trace 2.2s ease-in-out infinite; }
 .activity-dots { display: inline-flex; gap: 3px; flex: none; }
@@ -147,12 +147,12 @@ watch([() => props.status, () => props.entries], ([status, entries], previous) =
   .progress-header { padding: 13px 14px; gap: 9px; }
   .progress-mark { width: 30px; height: 30px; }
   .progress-symbol { width: 20px; height: 20px; }
-  .progress-title { font-size: 13px; }
-  .progress-toggle { font-size: 11px; }
-  .progress-caption { font-size: 10px; }
+  .progress-title { font-size: var(--type-subheading); }
+  .progress-toggle { font-size: var(--type-control); }
+  .progress-caption { font-size: var(--type-caption); }
   .progress-content { padding: 0 18px 18px 29px; }
-  .progress-step { font-size: 12px; padding-left: 24px; }
-  .step-detail { font-size: 11px; }
+  .progress-step { font-size: var(--type-subheading); padding-left: 24px; }
+  .step-detail { font-size: var(--type-body); }
 }
 @media (max-width: 360px) { .progress-toggle { display: none; } }
 @media (prefers-reduced-motion: reduce) {

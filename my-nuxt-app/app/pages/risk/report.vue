@@ -28,7 +28,7 @@
               </svg>
               <div class="rh-text">
                 <h1>{{ isBatchMode ? '全群健康指标估计与分布报告' : '健康指标条件估计与模型响应报告' }}</h1>
-                <p>数据来源：{{ sourceLabel }} | 报告查看时间：{{ viewedAt || '—' }}</p>
+                <p class="report-metadata"><span>数据来源 <strong>{{ sourceLabel }}</strong></span><span>查看时间 <time>{{ viewedAt || '—' }}</time></span></p>
                 <p v-if="cohort" class="model-version">版本：{{ cohort.model_version }} · 全文件：{{ cohort.total_records }} 人 · 已完成全部记录处理</p>
                 <p v-else-if="result" class="model-version">版本：{{ result.model_version }} · 当前对象：{{ result.person_id || '未提供编号' }}</p>
               </div>
@@ -286,10 +286,10 @@ function buildBloodInputOption(input: PredictionRequest): echarts.EChartsOption 
   return {
     grid: METAL_FIELDS.map((_, index) => ({ left: 86, right: 60, top: 20 + index * 78, height: 31 })),
     xAxis: METAL_FIELDS.map((metal, index) => ({ type: 'value' as const, gridIndex: index, min: 0, splitNumber: 2,
-      name: input.measurements[metal.key].unit.replace('ug', 'μg'), nameTextStyle: { fontSize: 10 }, axisLabel: { fontSize: 9 }, splitLine: { lineStyle: { type: 'dashed' as const } } })),
-    yAxis: METAL_FIELDS.map((metal, index) => ({ type: 'category' as const, gridIndex: index, data: [metal.label], axisTick: { show: false }, axisLine: { show: false }, axisLabel: { fontSize: 10 } })),
+      name: input.measurements[metal.key].unit.replace('ug', 'μg'), nameTextStyle: { fontSize: 12 }, axisLabel: { fontSize: 12 }, splitLine: { lineStyle: { type: 'dashed' as const } } })),
+    yAxis: METAL_FIELDS.map((metal, index) => ({ type: 'category' as const, gridIndex: index, data: [metal.label], axisTick: { show: false }, axisLine: { show: false }, axisLabel: { fontSize: 12 } })),
     series: METAL_FIELDS.map((metal, index) => ({ type: 'bar' as const, xAxisIndex: index, yAxisIndex: index,
-      data: [input.person[metal.key]], barMaxWidth: 18, itemStyle: { color: '#3B82F6', borderRadius: [0, 3, 3, 0] }, label: { show: true, position: 'right' as const, formatter: () => formatPredictionNumber(input.person[metal.key], 3), fontSize: 10 } }))
+      data: [input.person[metal.key]], barMaxWidth: 18, itemStyle: { color: '#3B82F6', borderRadius: [0, 3, 3, 0] }, label: { show: true, position: 'right' as const, formatter: () => formatPredictionNumber(input.person[metal.key], 3), fontSize: 12 } }))
   }
 }
 const reportGaugeRef = ref<HTMLElement | null>(null)
@@ -331,7 +331,7 @@ function initReportCharts() {
   else return
   if (typeof ResizeObserver !== 'undefined') chartResizeObserver = new ResizeObserver(resizeCharts)
   for (const [element, option] of candidates) if (element && option) {
-    const chart = echarts.init(element); chart.setOption(option as echarts.EChartsOption); chartsInstances.push(chart); chartResizeObserver?.observe(element)
+    const chart = echarts.init(element, { textStyle: { fontFamily: element.ownerDocument?.defaultView?.getComputedStyle(element).fontFamily || 'sans-serif' } }); chart.setOption(option as echarts.EChartsOption); chartsInstances.push(chart); chartResizeObserver?.observe(element)
   }
 }
 const resizeCharts = () => { chartsInstances.forEach(chart => chart.resize()) }
@@ -369,7 +369,7 @@ $color-primary: #1D4ED8; $color-primary-light: #EFF6FF; $color-bg: #E2E8F0; $tex
 $color-safe: #10B981; $color-warn: #F59E0B; $color-danger: #EF4444; 
 
 * { box-sizing: border-box; }
-.system-layout { display: flex; height: 100vh; background-color: $color-bg; font-family: 'Inter', sans-serif; overflow: hidden; }
+.system-layout { display: flex; height: 100vh; background-color: $color-bg; font-family: var(--font-ui); overflow: hidden; }
 
 /* 侧边栏与顶栏 */
 .sidebar { width: 280px; background-color: #fff; border-right: 1px solid $border-color; display: flex; flex-direction: column; z-index: 10; flex-shrink: 0; box-shadow: 2px 0 15px rgba(0,0,0,0.03); }
@@ -463,16 +463,36 @@ $color-safe: #10B981; $color-warn: #F59E0B; $color-danger: #EF4444;
 .report-footer { gap: 16px; flex-wrap: wrap; }
 .report-btns { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .report-btns :deep(.el-button + .el-button) { margin-left: 0; }
-@media print { .system-layout { display: block; height: auto; overflow: visible; background: #fff; } .report-view-wrapper { display: block; padding: 0; } .report-paper { max-width: none; width: 100%; } .report-section, .wt-row { break-inside: avoid; } .report-watermark { position: fixed; } }
+@media print {
+  .report-paper, .report-section .report-desc, .scope-note { font-size: 11pt; }
+  .report-header h1 { font-size: 18pt; }
+  .cohort-statistics, .worker-table .wt-header, .worker-table .wt-row { font-size: 10.5pt; }
+  .cohort-statistics th, .cohort-statistics td { white-space: normal; }
+  .cohort-statistics thead { display: table-header-group; }
+  .system-layout { display: block; height: auto; overflow: visible; background: #fff; } .report-view-wrapper { display: block; padding: 0; } .report-paper { max-width: none; width: 100%; } .report-section, .wt-row { break-inside: avoid; } .report-watermark { position: fixed; } }
 
 
 /* Responsive paper view is screen-only so exported print layout is preserved. */
 @media screen {
+  .report-header p, .report-header .model-version, .chart-caption, .outcome-note { font-size: var(--type-caption); }
+  .report-desc, .scope-note, .empty-report p { font-size: var(--type-body); line-height: var(--leading-body); }
+  .report-section .rs-title, .empty-report h2 { font-size: var(--type-section); line-height: var(--leading-heading); }
+  .worker-table .wt-header, .worker-table .wt-row, .cohort-statistics { font-size: var(--type-table); }
+  .worker-table small { font-size: var(--type-note); }
   .main-content, .report-view-wrapper, .report-paper, .report-section { min-width: 0; }
   .report-view-wrapper { padding: 32px; }
-  .report-paper { width: 100%; max-width: 1000px; padding: clamp(24px, 5vw, 80px); }
+  .report-paper { width: 100%; max-width: 1000px; padding: clamp(24px, 5vw, 66px); border: 1px solid #dce3eb; border-top: 4px solid #28466c; border-radius: 10px; box-shadow: 0 8px 32px #2139530b; }
   .report-header .rh-left, .report-header .rh-text { min-width: 0; }
-  .report-header .report-logo-custom { flex-shrink: 0; }
+  .report-header .rh-left { align-items: flex-start; gap: 18px; }
+  .report-header .report-logo-custom { flex-shrink: 0; color: #305fad; margin-top: 4px; }
+  .report-header h1 { font-size: var(--type-title); font-weight: var(--weight-bold); line-height: var(--leading-heading); color: #162c47; }
+  .report-header .report-metadata { display: flex; flex-wrap: wrap; gap: 2px 18px; align-items: baseline; color: #586b80; line-height: 1.7; }
+  .report-metadata strong, .report-metadata time { margin-left: 4px; color: #344b66; font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
+  .report-metadata > span { min-width: 0; }
+  .report-header .risk-seal { width: auto; height: auto; min-width: 80px; padding: 6px 0 6px 14px; transform: none; text-align: left; align-items: flex-start; border: 0; border-left: 2px solid #b8d5cf; border-radius: 0; }
+  .report-header .risk-seal span { color: #536e67; }
+  .report-header .risk-seal strong { color: #245b50; font-size: var(--type-body); }
+  .report-section .rs-title { color: #1b3553; border-bottom: 1px solid #d1dce8; padding-bottom: 12px; }
   .report-header p, .report-desc, .sign-area { overflow-wrap: anywhere; }
   .worker-table { max-width: 100%; overflow-x: auto; }
   .worker-table .wt-header, .worker-table .wt-row { min-width: 680px; }
@@ -484,14 +504,13 @@ $color-safe: #10B981; $color-warn: #F59E0B; $color-danger: #EF4444;
   .ep-header { height: auto; min-height: 60px; }
   .nav-wrapper { padding: 12px 24px; flex-wrap: wrap !important; gap: 10px; }
   .back-link { min-width: 0; flex-wrap: wrap; gap: 8px; }
-  .back-link .back-text, .back-link .page-title-top { font-size: 14px; }
-  .user-profile { font-size: 12px; }
+  .back-link .back-text, .back-link .page-title-top { font-size: var(--type-subheading); }
+  .user-profile { font-size: var(--type-caption); }
   .report-view-wrapper { padding: 24px; }
   .report-paper { padding: 32px; }
   .report-header { gap: 18px; align-items: flex-start; }
-  .report-header h1 { font-size: 23px; line-height: 1.5; }
-  .report-header .risk-seal { width: 80px; height: 80px; }
-  .report-header .risk-seal strong { font-size: 14px; }
+  .report-header h1 { font-size: var(--type-title); line-height: var(--leading-heading); }
+  .report-header .risk-seal strong { font-size: var(--type-control); }
 }
 @media screen and (max-width: 820px) {
   .report-section :deep(.el-row) { margin-left: 0 !important; margin-right: 0 !important; row-gap: 24px; }
@@ -501,38 +520,38 @@ $color-safe: #10B981; $color-warn: #F59E0B; $color-danger: #EF4444;
 @media screen and (max-width: 600px) {
   .nav-wrapper { padding: 10px 14px; }
   .back-link { gap: 6px; }
-  .back-link .back-text { font-size: 12px; letter-spacing: 0; }
+  .back-link .back-text { font-size: var(--type-control); letter-spacing: 0; }
   .back-link .divider { display: none; }
-  .back-link .page-title-top { flex-basis: 100%; padding-left: 25px; font-size: 14px; }
+  .back-link .page-title-top { flex-basis: 100%; padding-left: 25px; font-size: var(--type-subheading); }
   .user-profile { display: none; }
   .report-view-wrapper { padding: 14px 10px 24px; }
   .report-paper { padding: 20px 16px; border-radius: 10px; }
   .report-header { flex-direction: column; gap: 14px; }
   .report-header .rh-left { align-items: flex-start; gap: 9px; }
   .report-header .report-logo-custom { width: 26px; height: 26px; margin-top: 2px; }
-  .report-header h1 { font-size: 19px; line-height: 1.6; letter-spacing: 0; }
-  .report-header p { font-size: 11px; line-height: 1.8; }
-  .report-header .rh-right { align-self: flex-end; }
-  .report-header .risk-seal { width: 68px; height: 68px; border-width: 2px; }
-  .report-header .risk-seal span { font-size: 10px; }
-  .report-header .risk-seal strong { font-size: 12px; }
+  .report-header h1 { font-size: var(--type-title); line-height: var(--leading-heading); letter-spacing: 0; }
+  .report-header p { font-size: var(--type-caption); line-height: 1.8; }
+  .report-header .rh-right { align-self: flex-start; }
+  .report-header .risk-seal { flex-direction: row; align-items: baseline; gap: 6px; padding: 2px 0 2px 8px; }
+  .report-header .risk-seal span { font-size: var(--type-caption); }
+  .report-header .risk-seal strong { font-size: var(--type-caption); }
   .report-watermark { font-size: 28px; }
   .report-section { margin-top: 28px; }
-  .report-section .rs-title { font-size: 16px; line-height: 1.7; }
+  .report-section .rs-title { font-size: var(--type-section); line-height: var(--leading-heading); }
   .report-section.highlight { padding: 14px; }
-  .report-section .report-desc, .scope-note { font-size: 12px; line-height: 1.85; }
+  .report-section .report-desc, .scope-note { font-size: var(--type-body); line-height: var(--leading-body); }
   .report-section .report-desc { padding: 10px; }
   .empty-report { padding: 20px 14px; }
-  .empty-report h2 { font-size: 17px; }
-  .report-empty { padding: 16px; font-size: 12px; }
+  .empty-report h2 { font-size: var(--type-section); }
+  .report-empty { padding: 16px; font-size: var(--type-caption); }
   .cohort-target-control { align-items: flex-start; flex-direction: column; gap: 8px; }
   .cohort-target-control :deep(.el-select) { width: 100% !important; }
   .cohort-facts { gap: 18px 12px; }
   .cohort-facts strong { font-size: 18px; }
-  .d-info { flex-wrap: wrap; gap: 4px; font-size: 12px; }
+  .d-info { flex-wrap: wrap; gap: 4px; font-size: var(--type-caption); }
   .d-info .estimate, .d-info .withheld { white-space: normal; }
   .report-footer { margin-top: 32px; }
-  .sign-area { font-size: 12px; line-height: 1.8; }
+  .sign-area { font-size: var(--type-caption); line-height: 1.8; }
   .report-btns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .report-btns :deep(.el-button) { width: 100%; margin: 0; min-height: 42px; }
 }

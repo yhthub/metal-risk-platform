@@ -133,27 +133,27 @@ onUnmounted(() => { removeAccessListener?.() })
 </script>
 
 <style scoped>
-.public-demo-note { position: static; margin: 0; padding: 12px 24px; background: #f5f8fc; border-top: 1px solid #e2eaf4; color: #73869e; font-size: 11px; line-height: 1.7; text-align: center; }
+.public-demo-note { position: static; margin: 0; padding: 12px 24px; background: #f5f8fc; border-top: 1px solid #e2eaf4; color: #586c82; font-size: var(--type-note); line-height: 1.7; text-align: center; }
 .access-bootstrap { min-height: 100vh; display: grid; place-items: center; background: #f5f8fc; padding: 40px; }
 .access-bootstrap-card { width: min(560px, 100%); padding: 46px; background: #fff; border: 1px solid #dfe8f4; border-radius: 18px; box-shadow: 0 16px 45px #18375b0c; }
-.access-eyebrow { color: #3682d5; font-size: 11px; font-weight: 700; letter-spacing: .13em; }
-.access-bootstrap h1 { margin: 18px 0 12px; color: #1c3555; font-size: 27px; }
-.access-bootstrap p { margin-bottom: 24px; font-size: 14px; color: #63768d; line-height: 1.8; }
-.access-settings-trigger { position: fixed; right: 20px; bottom: 18px; z-index: 1900; display: flex; gap: 8px; align-items: center; padding: 9px 13px; border: 1px solid #d8e5f3; border-radius: 20px; background: #ffffffed; color: #436183; font-size: 12px; box-shadow: 0 3px 14px #1938570b; cursor: pointer; }
+.access-eyebrow { color: #3682d5; font-size: var(--type-note); font-weight: 700; letter-spacing: .13em; }
+.access-bootstrap h1 { margin: 18px 0 12px; color: #1c3555; font-size: var(--type-title); }
+.access-bootstrap p { margin-bottom: 24px; font-size: var(--type-body); color: #63768d; line-height: var(--leading-body); }
+.access-settings-trigger { position: fixed; right: 20px; bottom: 18px; z-index: 1900; display: flex; gap: 8px; align-items: center; padding: 9px 13px; border: 1px solid #d8e5f3; border-radius: 20px; background: #ffffffed; color: #436183; font-size: var(--type-control); box-shadow: 0 3px 14px #1938570b; cursor: pointer; }
 .access-status-dot { width: 6px; height: 6px; border-radius: 50%; background: #d1a45a; }
 .access-status-dot.verified { background: #31a58b; }
-.access-description { margin: 0 0 16px; color: #68788d; line-height: 1.75; font-size: 13px; }
-.access-current-state { background: #f1f7fd; border: 1px solid #e0ecf8; border-radius: 8px; padding: 10px 12px; color: #2c609c; font-size: 13px; }
+.access-description { margin: 0 0 16px; color: #68788d; line-height: var(--leading-body); font-size: var(--type-body); }
+.access-current-state { background: #f1f7fd; border: 1px solid #e0ecf8; border-radius: 8px; padding: 10px 12px; color: #2c609c; font-size: var(--type-caption); }
 .access-form { margin-top: 20px; }
-.access-form label { display: block; margin-bottom: 8px; color: #253b58; font-size: 13px; font-weight: 600; }
+.access-form label { display: block; margin-bottom: 8px; color: #253b58; font-size: var(--type-control); font-weight: 600; }
 .access-form input { box-sizing: border-box; width: 100%; border: 1px solid #d7e1ec; border-radius: 8px; padding: 11px 12px; color: #24415f; background: #fff; font: inherit; }
 .access-form input:focus { outline: 2px solid #b6d9ff; border-color: #3784d8; }
-.access-memory-note { margin: 9px 0 18px; color: #8190a4; line-height: 1.7; font-size: 11px; }
-.access-error { color: #b94d4d; font-size: 12px; line-height: 1.7; }
+.access-memory-note { margin: 9px 0 18px; color: #5c7085; line-height: 1.7; font-size: var(--type-note); }
+.access-error { color: #b94d4d; font-size: var(--type-caption); line-height: 1.7; }
 .access-form-actions, .access-dialog-footer { display: flex; align-items: center; gap: 10px; }
 .access-dialog-footer { justify-content: space-between; }
-.access-action { border: 1px solid #d4e0ed; border-radius: 8px; padding: 10px 14px; background: #fff; color: #466482; cursor: pointer; font-size: 12px; }
+.access-action { border: 1px solid #d4e0ed; border-radius: 8px; padding: 10px 14px; background: #fff; color: #466482; cursor: pointer; font-size: var(--type-control); }
 .access-action.primary { color: #fff; background: #287fd5; border-color: #287fd5; }
 .access-action:disabled, .access-clear:disabled { cursor: wait; opacity: .65; }
-.access-clear { padding: 5px 0; border: 0; background: none; color: #73869e; font-size: 12px; cursor: pointer; }
+.access-clear { padding: 5px 0; border: 0; background: none; color: #73869e; font-size: var(--type-control); cursor: pointer; }
 </style>

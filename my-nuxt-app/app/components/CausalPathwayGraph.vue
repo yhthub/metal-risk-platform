@@ -140,11 +140,11 @@ onBeforeUnmount(stopObserving)
 
 <style scoped>
 .metal-map {
-  margin:0; min-width:0; color:#222d2e; container-type:inline-size;
-  background:radial-gradient(ellipse at 51% 47%,#e6efed70,transparent 48%),linear-gradient(123deg,#fafafa,#f8f9f8 62%,#f7f8f9);
+  margin:0; min-width:0; flex:1; display:flex; flex-direction:column; color:#20354a; container-type:inline-size;
+  background:radial-gradient(ellipse at center,#e6f1f280,transparent 67%),#fafcfd;
 }
 .network-canvas {
-  isolation:isolate; position:relative; display:grid; align-items:center; box-sizing:border-box;
+  isolation:isolate; flex:1; position:relative; display:grid; align-items:center; box-sizing:border-box;
   grid-template-columns:minmax(0,1fr) clamp(128px,22%,248px) minmax(0,1fr);
   grid-template-areas:'west hub east'; gap:0; padding:clamp(24px,3.8cqw,42px) clamp(16px,2.55cqw,36px) clamp(20px,3.2cqw,36px);
   min-height:clamp(282px,29cqw,324px);
@@ -172,10 +172,10 @@ onBeforeUnmount(stopObserving)
   box-shadow:inset 1px 2px 3px #ebf3e6a3,inset -2px -3px 6px #132b344d;
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
 }
-.atomic-number { font:500 10px/1.1 ui-monospace,monospace; letter-spacing:.04em; color:#fff; }
-.medallion strong { font:500 clamp(37px,4.5cqw,52px)/1.02 Georgia,'Times New Roman',serif; letter-spacing:-.065em; text-shadow:0 1px 2px #102b3240; }
-.element-name { font-size:12px; font-weight:600; line-height:1.35; color:#f4f7f1; }
-.paired .medallion strong { font-size:clamp(23px,2.7cqw,31px); letter-spacing:-.075em; }.paired .element-name { font-size:11px; }
+.atomic-number { font-family:var(--font-ui); font-size:var(--type-note); font-weight:var(--weight-medium); line-height:1.1; font-variant-numeric:tabular-nums; color:#fff; }
+.medallion strong { font-family:var(--font-ui); font-size:clamp(2.15rem,4.5cqw,3rem); font-weight:var(--weight-semibold); line-height:1; letter-spacing:-.025em; text-shadow:0 1px 2px #102b3240; }
+.element-name { font-size:var(--type-note); font-weight:var(--weight-semibold); line-height:1.35; color:#f4f7f1; }
+.paired .medallion strong { font-size:clamp(1.3rem,2.55cqw,1.8rem); letter-spacing:-.035em; }
 .bank { position:relative; display:grid; min-width:0; row-gap:clamp(18px,2.4cqw,27px); pointer-events:none; }
 .west { grid-area:west; justify-items:end; }.east { grid-area:east; justify-items:start; }
 .leaf {
@@ -198,14 +198,14 @@ onBeforeUnmount(stopObserving)
 }
 .selected-mark svg { width:10px; height:10px; stroke:currentColor; stroke-width:18; }
 .leaf-text { min-width:0; display:grid; gap:4px; }
-.leaf strong { font-weight:625; font-size:clamp(15px,1.65cqw,18px); line-height:1.44; letter-spacing:-.025em; overflow-wrap:anywhere; }
-.citation { color:#596567; font-size:clamp(12px,1.12cqw,13px); line-height:1.45; overflow-wrap:anywhere; }
+.leaf strong { font-weight:var(--weight-semibold); font-size:var(--type-subheading); line-height:var(--leading-heading); letter-spacing:normal; overflow-wrap:anywhere; }
+.citation { color:#596567; font-size:var(--type-caption); line-height:1.45; overflow-wrap:anywhere; }
 .citation i { padding:0 .35em; font-style:normal; }
 .leaf[aria-pressed=true] strong { color:var(--ink); }
 .leaf[aria-pressed=true] .port { color:white; background:var(--ink); box-shadow:0 0 0 4px color-mix(in srgb,var(--ink) 12%,transparent),0 2px 7px #223e3b19; }
 .leaf:hover .port { box-shadow:0 0 0 5px color-mix(in srgb,var(--ink) 13%,transparent); }
 .leaf:focus-visible { outline:2px solid var(--ink); outline-offset:4px; }
-.legend { margin:0; padding:3px 12px 16px; display:flex; justify-content:center; align-items:center; gap:clamp(12px,2cqw,23px); color:#505f63; font-size:12px; }
+.legend { margin:0; padding:12px 16px; border-top:1px solid #e3ebef; background:#fff; display:flex; justify-content:center; align-items:center; gap:clamp(12px,2cqw,23px); color:#505f63; font-size:var(--type-caption); }
 .legend span { display:inline-flex; align-items:center; gap:6px; }
 .legend i { width:7px; height:7px; border-radius:50%; background:var(--ink); }
 .legend .mechanism i { border-radius:1px; transform:rotate(45deg); }.legend .control i { border-radius:2px; }
@@ -217,10 +217,10 @@ onBeforeUnmount(stopObserving)
 .network-canvas.single.compact { grid-template-areas:'hub east'; }
 .compact .element-hub { width:56px; justify-self:start; }.compact .element-hub::before { inset:-3px; box-shadow:none; }
 .compact .medallion { gap:0; }.compact .medallion strong { font-size:24px; }
-.compact .atomic-number { font-size:8px; }.compact .element-name { font-size:10px; }.compact .paired .medallion strong { font-size:17px; }
+.compact .paired .medallion strong { font-size:17px; }
 .compact .bank { justify-items:stretch; gap:4px; }
 .compact .leaf { margin:0; padding:5px 4px 5px 0; width:100%; max-width:none; flex-direction:row; gap:11px; text-align:start; min-height:48px; }
-.compact .port { width:32px; }.compact .leaf strong { font-size:14px; }.compact .citation { font-size:11px; }.compact .leaf-text { gap:2px; }
-.compact + .legend { justify-content:flex-start; padding:9px 18px 14px; font-size:11px; }
+.compact .port { width:32px; }.compact .leaf strong { font-size:var(--type-control); }.compact .citation { font-size:var(--type-note); }.compact .leaf-text { gap:2px; }
+.compact + .legend { justify-content:flex-start; padding:10px 16px; font-size:var(--type-note); }
 @media(prefers-reduced-motion:reduce) { .wire .ink,.leaf .port { transition:none; } }
 </style>
