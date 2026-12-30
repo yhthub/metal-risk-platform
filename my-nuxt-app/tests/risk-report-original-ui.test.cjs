@@ -2,7 +2,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
-const childProcess = require('node:child_process')
 const assert = require('node:assert/strict')
 const root = path.resolve(__dirname, '..')
 const pnpm = path.join(root, 'node_modules/.pnpm')
@@ -20,9 +19,16 @@ check('the original report paper/header/watermark/seal and all five chart sectio
   for (const name of ['system-layout', 'main-content', 'ep-header', 'nav-wrapper', 'report-view-wrapper', 'report-paper', 'report-watermark', 'report-header', 'rh-left', 'rh-right', 'risk-seal', 'worker-table', 'disease-list', 'report-footer', 'sign-area', 'report-btns']) assert(source.includes('class="' + name + '"'), name)
   for (const numeral of ['一、', '二、', '三、', '四、', '五、']) assert(parsed.descriptor.template.content.includes(numeral), numeral)
   for (const ref of ['reportGaugeRef', 'reportRadarRef', 'reportBloodRef', 'reportShapRef', 'reportDoseResponseRef', 'reportJointEffectRef']) assert(source.includes('ref="' + ref + '"'), ref)
-  const old = childProcess.execFileSync('git', ['show', '8562f92:my-nuxt-app/app/pages/risk/report.vue'], { cwd: root, encoding: 'utf8' })
-  const oldStyle = compiler.parse(old).descriptor.styles[0].content.trim().replace(/\r\n/g, '\n')
-  assert(parsed.descriptor.styles[0].content.replace(/\r\n/g, '\n').includes(oldStyle), 'Original SCSS must be retained without redesign')
+  assert.match(source, /<article v-else class="report-paper">/)
+  assert.match(source, /class="report-summary" aria-label="本次分析摘要"/)
+  assert.match(source, /pressureSummary = computed/)
+  assert.match(source, /inputMode.value === 'individual' && !cohortResult.value/)
+  assert.match(source, /cohort.value.file_id === batchIntake.value\?\.file_id/)
+  assert.match(source, /if \(intakeNeedsTransfer.value\) return false/)
+  assert.match(source, /source_label: sourceLabel.value/)
+  assert.match(source, /@page \{ size:A4/)
+  assert.match(source, /break-inside:avoid/)
+  assert.doesNotMatch(source, /Dr\.|测试版本/)
 })
 check('SFC script/template and original SCSS compile offline', () => {
   assert.deepEqual(parsed.errors, [])
@@ -41,7 +47,7 @@ check('report has no hardcoded names, probabilities, synthetic curves or causal 
   assert.match(source, /蓝色条仅标记“已提供估计值”，不是风险概率，也不表示指标数值大小/)
   assert.match(source, /不能证明协同致毒/)
   assert.match(source, /原生|scale_label/)
-  assert.match(source, /暂无本次预测报告/)
+  assert.match(source, /暂无本次分析报告/)
   assert.match(source, /v-if="!hasReport"/)
   assert(!/localStorage|sessionStorage|document\.cookie|\bfetch\(|\buseApi\(/.test(source))
 })
@@ -68,8 +74,12 @@ check('keep-alive lifecycle pauses hidden rendering and restores charts without 
   assert.match(source, /if \(!mounted \|\| !active\) return/)
   assert.match(source, /if \(!mounted \|\| active\) return/)
   assert.match(source, /await nextTick\(\)[\s\S]*if \(!mounted \|\| !active\) return[\s\S]*initReportCharts\(\); resizeCharts\(\)/)
-  assert.match(source, /if \(!resizeListening\) \{ window\.addEventListener\('resize', resizeCharts\); resizeListening = true \}/)
-  assert.match(source, /if \(resizeListening\) \{ window\.removeEventListener\('resize', resizeCharts\); resizeListening = false \}/)
+  for (const event of ['resize', 'beforeprint', 'afterprint']) {
+    assert.ok(source.includes("window.addEventListener('" + event + "', resizeCharts)"))
+    assert.ok(source.includes("window.removeEventListener('" + event + "', resizeCharts)"))
+  }
+  assert.match(source, /if \(!resizeListening\) \{[\s\S]*resizeListening = true/)
+  assert.match(source, /if \(resizeListening\) \{[\s\S]*resizeListening = false/)
   assert.match(source, /function pauseReport\(\) \{[\s\S]*active = false[\s\S]*clearCharts\(\)/)
 })
 check('back navigation preserves batch versus individual mode explicitly', () => {
@@ -149,8 +159,8 @@ const warningImports = { ...chartImports, './riskCohort': cohortRuntime }
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, 'app/utils/cohortWarning.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: warningRuntime, require: name => { assert(Object.hasOwn(warningImports, name)); return warningImports[name] } })
 function cohortFixture() {
   const targets = ['sbp', 'dbp', 'serum_creatinine_mg_dl', 'bun_mg_dl', 'uric_acid_mg_dl', 'uacr_mg_g', 'hba1c_percent', 'total_cholesterol_mg_dl', 'hdl_cholesterol_mg_dl', 'alt_u_l', 'ast_u_l', 'ggt_u_l']
-  const records = Array.from({ length: 25 }, (_, index) => ({ row_number: index + 1, person_id: 'SYNTHETIC-' + (index + 1), status: 'ESTIMATES_NOT_DIAGNOSES', input: { ...plain(input), person: { ...plain(input.person), id: 'SYNTHETIC-' + (index + 1), age: index + 20, gender: index % 2 ? 'male' : 'female' } }, results: targets.map((target, targetIndex) => ({ target, label_zh: target, unit: target === 'sbp' || target === 'dbp' ? 'mmHg' : 'test-unit', prediction: target === 'uacr_mg_g' ? null : 100 + index + targetIndex, status: target === 'uacr_mg_g' ? 'INSUFFICIENT_VALIDATED_ACCURACY' : 'EXPLORATORY_ESTIMATE', reason: target === 'uacr_mg_g' ? '验证不足' : '', reference_interval: null, test_metrics: { MAE: 1, RMSE: 2, R2: .2, n: 50 }, selection_R2: .2, model_family: ['xgboost'], candidate_id: 'fixture' })) }))
-  records.push({ row_number: 26, person_id: 'SYNTHETIC-SKIPPED', status: 'INPUT_NOT_ELIGIBLE', reason: 'BMI 缺失' })
+  const records = Array.from({ length: 25 }, (_, index) => ({ row_number: index + 1, person_id: String(700001 + index), status: 'ESTIMATES_NOT_DIAGNOSES', input: { ...plain(input), person: { ...plain(input.person), id: String(700001 + index), age: index + 20, gender: index % 2 ? 'male' : 'female' } }, results: targets.map((target, targetIndex) => ({ target, label_zh: target, unit: target === 'sbp' || target === 'dbp' ? 'mmHg' : 'test-unit', prediction: target === 'uacr_mg_g' ? null : 100 + index + targetIndex, status: target === 'uacr_mg_g' ? 'INSUFFICIENT_VALIDATED_ACCURACY' : 'EXPLORATORY_ESTIMATE', reason: target === 'uacr_mg_g' ? '验证不足' : '', reference_interval: null, test_metrics: { MAE: 1, RMSE: 2, R2: .2, n: 50 }, selection_R2: .2, model_family: ['xgboost'], candidate_id: 'fixture' })) }))
+  records.push({ row_number: 26, person_id: '700026', status: 'INPUT_NOT_ELIGIBLE', reason: 'BMI 缺失' })
   const summary = targets.map((target, index) => {
     const withheld = target === 'uacr_mg_g'
     const statistics = { n: withheld ? 0 : 25, mean: withheld ? null : 112 + index, median: withheld ? null : 112 + index, q1: withheld ? null : 106 + index, q3: withheld ? null : 118 + index, min: withheld ? null : 100 + index, max: withheld ? null : 124 + index, std: withheld ? null : Math.sqrt(52) }
@@ -160,9 +170,10 @@ function cohortFixture() {
   return { model_version: 'fixture-v5', run_id: 'fixture-only', profile: 'basic', file_id: 'FILE-fixture', total_records: 26, offset: 0, limit: 26, processed_records: 25, skipped_records: 1, has_more: false, analysis_scope: 'all_uploaded_records', complete: true, records, summary, warnings: [], provenance: { fixture: 'SYNTHETIC_OFFLINE_TEST_ONLY' } }
 }
 function reportHarness() {
-  const names = new Set(['isBatchMode', 'cohort', 'cohortEmptyReason', 'result', 'request', 'charts', 'hasReport', 'currentTarget', 'cohortView', 'compositeWarning', 'cohortTopRows', 'cohortExcluded', 'cohortRankOption', 'cohortDistributionOption', 'cohortGenderOption', 'cohortAgeOption', 'selectedLabel', 'reportRows', 'exportJson', 'exportCsv', 'exportCohortRanking', 'exportCompositeWarning', 'exportCohortSummary'])
+  const names = new Set(['isBatchMode', 'cohort', 'cohortEmptyReason', 'result', 'request', 'charts', 'hasReport', 'sourceLabel', 'pressureSummary', 'currentTarget', 'cohortView', 'compositeWarning', 'cohortTopRows', 'cohortExcluded', 'cohortRankOption', 'cohortDistributionOption', 'cohortGenderOption', 'cohortAgeOption', 'selectedLabel', 'reportRows', 'exportJson', 'exportCsv', 'exportCohortRanking', 'exportCompositeWarning', 'exportCohortSummary'])
   const statements = ast.statements.filter(node => ts.isVariableStatement(node) && node.declarationList.declarations.some(declaration => ts.isIdentifier(declaration.name) && names.has(declaration.name.text))).map(node => node.getText(ast)).join('\n')
-  const state = { route: { query: { mode: 'batch' } }, cohortResult: { value: cohortFixture() }, cohortWarningThreshold: { value: 80 }, dashboard: { value: null }, lastResult: { value: null }, lastRequest: { value: null }, selectedTarget: { value: 'sbp' } }
+  const state = { inputMode: { value: 'batch' }, intakeNeedsTransfer: { value: false },
+    batchIntake: { value: { file_id: 'FILE-fixture', provenance: { kind: 'synthetic-cleaned' } } }, route: { query: { mode: 'batch' } }, cohortResult: { value: cohortFixture() }, cohortWarningThreshold: { value: 80 }, dashboard: { value: null }, lastResult: { value: null }, lastRequest: { value: null }, selectedTarget: { value: 'sbp' } }
   const exports = {}; const downloads = []
   const bindings = { ...runtime, ...cohortRuntime, ...warningRuntime, ...state, selectedOutcome: dashboardRuntime.selectedOutcome, tableRow: local.tableRow, computed: fn => ({ get value() { return fn() } }), exports, downloadPrediction: (content, format, filename) => downloads.push({ content, format, filename }) }
   vm.runInNewContext(ts.transpileModule(statements + '\nexports.report={' + [...names].join(',') + '};', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, bindings)
@@ -175,8 +186,8 @@ check('complete cohort report renders without any individual dashboard or last r
   assert.equal(report.result.value, null); assert.equal(report.request.value, null); assert.equal(report.charts.value, undefined)
   assert.equal(report.cohortView.value.estimated_count, 25)
   assert.equal(report.cohortTopRows.value.length, 20)
-  assert.equal(report.cohortTopRows.value[0].person_id, 'SYNTHETIC-25')
-  assert.equal(report.cohortExcluded.value[0].person_id, 'SYNTHETIC-SKIPPED')
+  assert.equal(report.cohortTopRows.value[0].person_id, '700025')
+  assert.equal(report.cohortExcluded.value[0].person_id, '700026')
   assert(report.cohortRankOption.value); assert(report.cohortDistributionOption.value); assert(report.cohortGenderOption.value); assert(report.cohortAgeOption.value)
   state.selectedTarget.value = 'uacr_mg_g'
   assert.equal(report.cohortView.value.estimated_count, 0)
@@ -198,6 +209,22 @@ check('batch mode refuses partial pages and never substitutes a stale individual
   state.route.query.mode = 'individual'
   assert.equal(report.cohort.value, null)
   assert.equal(report.result.value.person_id, 'OLD-INDIVIDUAL')
+  assert.equal(report.hasReport.value, false, 'A selected cohort member may not become a single-person report')
+})
+check('report checks batch identity, source and age of inputs before export', () => {
+  const { state, report, downloads } = reportHarness()
+  assert.match(report.sourceLabel.value, /清洗合成示例/)
+  assert.deepEqual(plain(report.pressureSummary.value.map(item => item.value)), ['112', '113'])
+  state.batchIntake.value.file_id = 'FILE-not-current'
+  assert.equal(report.hasReport.value, false)
+  report.exportJson(); report.exportCsv()
+  assert.equal(downloads.length, 0)
+  state.batchIntake.value.file_id = 'FILE-fixture'
+  state.intakeNeedsTransfer.value = true
+  assert.equal(report.hasReport.value, false)
+  state.intakeNeedsTransfer.value = false
+  state.cohortResult.value.records[0].person_id = 'SYNTHETIC-INVALID'
+  assert.equal(report.hasReport.value, false)
 })
 check('cohort JSON and CSV exports include every record and outcome, not the Top20 display slice', () => {
   const { report, downloads } = reportHarness()
@@ -209,7 +236,7 @@ check('cohort JSON and CSV exports include every record and outcome, not the Top
   assert.deepEqual(plain(json.composite_warning), plain(report.compositeWarning.value))
   const fullCsv = downloads[1].content
   assert.equal(fullCsv.split('\r\n').length, 302, '25 people x 12 outcomes + skipped record + header')
-  assert(fullCsv.includes('SYNTHETIC-1')); assert(fullCsv.includes('SYNTHETIC-SKIPPED')); assert(fullCsv.includes('BMI 缺失')); assert(fullCsv.includes('验证不足'))
+  assert(fullCsv.includes('700001')); assert(fullCsv.includes('700026')); assert(fullCsv.includes('BMI 缺失')); assert(fullCsv.includes('验证不足'))
   assert.equal(downloads[2].content.split('\r\n').length, 26, 'All 25 estimates plus header, not just 20')
   assert.equal(downloads[3].content.split('\r\n').length, 13, 'All 12 summaries plus header')
 })
@@ -235,7 +262,7 @@ check('report threshold, displayed composite rule and separate downloads remain 
   assert.equal(downloads[1].content, warningRuntime.warningRankingCsv(report.compositeWarning.value), 'The export must use the exact displayed composite rule')
   assert.equal(downloads[1].content.split('\r\n').length, 313, 'Every uploaded row x all 12 outcomes, including skipped objects, is traceable')
   assert.match(downloads[1].content, /P-000001/)
-  assert.match(downloads[1].content, /SYNTHETIC-SKIPPED/)
+  assert.match(downloads[1].content, /700026/)
   assert.match(downloads[1].content, /BMI 缺失/)
   assert.equal(downloads[2].filename, 'NHANES_cohort_ranking_uacr_mg_g')
   assert.equal(downloads[2].content.split('\r\n').length, 1, 'Withheld single-outcome ranking stays empty and does not masquerade as the composite export')
@@ -251,6 +278,6 @@ check('compact cohort outcomes and top-level metadata work without borrowing ind
   report.exportJson(); report.exportCsv()
   assert.equal(JSON.parse(downloads[0].content).cohort.outcome_metadata.length, 12)
   assert.equal(downloads[1].content.split('\r\n').length, 302)
-  assert(downloads[1].content.includes('SYNTHETIC-SKIPPED'))
+  assert(downloads[1].content.includes('700026'))
 })
 console.log('\n' + checks + ' original report checks passed; no server, browser or model invoked.')

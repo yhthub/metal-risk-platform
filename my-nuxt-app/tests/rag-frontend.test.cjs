@@ -25,7 +25,7 @@ const evaluate = (source, context = {}) => {
     }
     return context.require(name)
   }
-  vm.runInNewContext(compileTs(source), { exports, URL, AbortController, useHead: () => {}, ...context, require: loadModule })
+  vm.runInNewContext(compileTs(source), { exports, URL, AbortController, useHead: () => {}, useRoute: () => ({ query: {} }), watch: () => {}, ...context, require: loadModule })
   return exports
 }
 const helpers = evaluate(fs.readFileSync(path.join(root, 'app/utils/ragPresentation.ts'), 'utf8'))
@@ -144,8 +144,10 @@ const template = vueCompiler.compileTemplate({ source: parsed.descriptor.templat
 check('Vue template and TypeScript compile', () => { assert.equal(template.errors.length, 0); compileTs(script.content) })
 const style = vueCompiler.compileStyle({ source: parsed.descriptor.styles[0].content, filename: vueFile, id: 'rag-offline-test', scoped: true })
 check('scoped CSS compiles', () => { assert.equal(style.errors.length, 0) })
-check('only the agent page hides its sibling public banner while private access controls remain', () => {
-  assert.match(source, /class="system-layout agent-chat-page"/)
+check('only the online chat hides the sibling public banner, the local reader keeps it and private controls remain', () => {
+  assert.match(source, /class="system-layout" :class="showDesk \? 'clinical-reader-page' : 'agent-chat-page'"/)
+  assert.match(source, /<LazyRagReferenceDesk v-if="showDesk"[^>]*:live="!clinicalPreview"/)
+  assert.match(source, /<\/LazyRagReferenceDesk>\s*<main v-else class="main-content">/)
   assert.match(style.code, /\.application-root > \.agent-chat-page ~ \.public-demo-note\s*\{\s*display:\s*none;/)
   const globalRules = [...source.matchAll(/:global\(([^)]+)\)/g)].map(match => match[1])
   assert.deepEqual(globalRules, ['.application-root > .agent-chat-page ~ .public-demo-note'])
@@ -386,7 +388,9 @@ check('starter prompts and placeholder use the three verified focused topics', (
     const templateSource = parsed.descriptor.template.content
     assert.equal(/BM25|MedCPT|RRF|切块编号|runtime-panel|execution-meta|el-select|el-switch|耗时/.test(templateSource), false)
     assert.match(templateSource, /医学知识问答/)
-    assert.match(templateSource, /回答仅供健康信息参考，不替代专业诊疗建议；请勿输入个人敏感信息/)
+    assert.match(templateSource, /回答仅供健康信息参考，不能替代专业诊疗。/)
+    assert.match(templateSource, /公开站连接未加密/)
+    assert.match(templateSource, /请勿输入个人敏感信息/)
     assert.match(templateSource, /sourceUrl\(card\)/)
     assert.match(templateSource, /rel="noopener noreferrer"/)
     assert.match(source, /height: 100dvh/)

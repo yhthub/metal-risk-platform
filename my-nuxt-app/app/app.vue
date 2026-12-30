@@ -1,5 +1,5 @@
 <template>
-  <div class="application-root" :class="{ 'workspace-shell': pageMounted && route.path !== '/' }">
+  <div class="application-root" :class="{ 'clinical-preview': clinical, 'workspace-shell': pageMounted && route.path !== '/' }">
     <!-- 公开演示直接挂载；私有模式完成预检后才启动各页面请求。 -->
     <NuxtPage v-if="pageMounted" :keepalive="{}" />
     <main v-else class="access-bootstrap" aria-live="polite">
@@ -11,7 +11,11 @@
       </div>
     </main>
 
-    <p v-if="publicDemo" class="public-demo-note" role="note">公开演示 · 仅使用公开或脱敏数据；HTTP 连接不加密，请勿上传真实个人健康资料。</p>
+    <CareEndSession v-if="clinical" ref="endPanel"/>
+    <CareFinder v-if="clinical" ref="finder"/>
+    <p v-if="cloud" class="public-demo-note local-note" role="note">公开演示 · HTTP 连接未加密，请勿输入真实健康资料。<span>仅使用公开或合成数据，分析及方案仅供研究参考。</span></p>
+    <p v-else-if="clinical" class="public-demo-note local-note" role="note">本地演练　仅使用公开或合成数据，请勿录入真实健康资料<span>。分析及方案仅供研究参考。</span></p>
+    <p v-else-if="publicDemo" class="public-demo-note" role="note">公开演示 · 仅使用公开或脱敏数据；HTTP 连接不加密，请勿上传真实个人健康资料。</p>
 
     <button v-if="!publicDemo" class="access-settings-trigger" type="button" aria-label="系统访问设置" @click="openAccessSettings">
       <span :class="['access-status-dot', { verified: accessVerified }]" aria-hidden="true" />
@@ -52,6 +56,12 @@ import { verifySystemAccessResult } from '~/utils/systemAccess'
 
 const { setApiKey, getApiInfo, onAccessRequired } = useApi()
 const route = useRoute()
+const clinical = String(useRuntimeConfig().public.clinicalPreview) === 'true'
+const cloud = String(useRuntimeConfig().public.cloudEdition) === 'true'
+const finder = ref<{open:()=>void}>()
+if(clinical)provide('openFinder',()=>finder.value?.open())
+const endPanel = ref<{open:()=>void}>()
+if(clinical)provide('openEndSession',()=>endPanel.value?.open())
 const publicDemoSetting = useRuntimeConfig().public.publicDemo
 // 不使用 Boolean(value)：环境配置中的字符串 "false" 不应开启公开模式。
 const publicDemo = String(publicDemoSetting) === 'true'
@@ -134,6 +144,9 @@ onUnmounted(() => { removeAccessListener?.() })
 
 <style scoped>
 .public-demo-note { position: static; margin: 0; padding: 12px 24px; background: #f5f8fc; border-top: 1px solid #e2eaf4; color: #73869e; font-size: 11px; line-height: 1.7; text-align: center; }
+.application-root .public-demo-note.local-note { color:#536a7c; background:#f7fafc; border-top-color:#dce5eb; font-size:12px; padding:6px 10px max(6px, env(safe-area-inset-bottom)); }
+@media (max-width:640px){ .local-note span{ display:none } .application-root .public-demo-note.local-note{font-size:11px} }
+@media print { .public-demo-note.local-note {display:none} }
 .access-bootstrap { min-height: 100vh; display: grid; place-items: center; background: #f5f8fc; padding: 40px; }
 .access-bootstrap-card { width: min(560px, 100%); padding: 46px; background: #fff; border: 1px solid #dfe8f4; border-radius: 18px; box-shadow: 0 16px 45px #18375b0c; }
 .access-eyebrow { color: #3682d5; font-size: 11px; font-weight: 700; letter-spacing: .13em; }

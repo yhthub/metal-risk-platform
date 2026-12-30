@@ -113,17 +113,19 @@ test('cohort view renders independently of a personal dashboard and personal ins
   assert.match(source, /<RiskCohortDashboard/)
   assert.match(source, /@inspect-person="inspectCohortPerson"/)
   assert.match(source, /mode\.value === 'batch' && !showIndividualDetail\.value/)
-  assert.match(source, /以下所有曲线和贡献图仅属于/)
-  assert(!/特异性高危易感人群预警榜/.test(source))
+  assert.match(source, /以下曲线与指标贡献仅对应/)
+  assert.match(source, /cohortDisplayId\(selectedRow\.value\)/)
+  assert.match(source, /原始编号 ' \+ dashboard\?\.prediction\.person_id/)
+  assert(!/群体综合相对预警/.test(source))
   assert.match(component, /<RiskCohortWarning/)
-  assert.match(warningComponent, /特异性高危易感人群预警榜/)
+  assert.match(warningComponent, /群体综合相对预警/)
   assert.match(warningComponent, /本批次相对预警 · 非临床诊断/)
   assert(!/useApi\(|\bfetch\(|predictCohort|predictBatch/.test(component + warningComponent))
 })
 test('cohort component keeps the profile above one full-row merged warning and three model cards', () => {
   const parsed = compiler.parse(component, { filename: componentPath })
   assert.deepEqual(parsed.errors, [])
-  const main = parsed.descriptor.template.content.split('<div class="results-grid">')[1].split('<section class="result-card all-records">')[0]
+  const main = parsed.descriptor.template.content.split('<div class="results-grid">')[1].split('<section class="result-card all-records"')[0]
   assert.equal((main.match(/class="result-card /g) || []).length, 3)
   assert.equal((main.match(/<RiskCohortWarning\b/g) || []).length, 1)
   assert(component.indexOf('<RiskCohortProfile ') < component.indexOf('<RiskCohortWarning '))
@@ -162,8 +164,8 @@ test('cohort component keeps the profile above one full-row merged warning and t
   assert(compiler.compileStyle({ source: parsed.descriptor.styles[0].content, filename: componentPath, id: 'risk-cohort-page' }).errors.length === 0)
   assert.match(component, /grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/)
   assert.match(component, /\.stat-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
-  assert.match(component, /全量完成 · 非分页推理/)
-  assert.match(component, /下方仅显示分页，不限制模型计算人群/)
+  assert.match(component, /模型已处理全部 \{\{ result.total_records \}\} 条/)
+  assert.match(component, /检索和分页只影响当前列表，名次沿用全群结果/)
   assert.doesNotMatch(component, /原图与功能边界（折叠保留|class="prototype-grid"/, 'The removed prototype panel must not return below the real cohort results')
   assert.match(component, /onDeactivated\(pause\)/)
   const warningParsed = compiler.parse(warningComponent, { filename: warningPath })
@@ -182,7 +184,7 @@ test('shared threshold and normative row identifiers do not replace source IDs o
   assert.match(component, /<th>规范编号<\/th><th>原始编号<\/th><th>原始行号<\/th>/)
   assert.match(component, /cohortDisplayId\(row\.record\.row_number\)/)
   assert.match(component, /row\.record\.person_id/)
-  assert.match(component, /本表为所选结局的单项排序，综合预警与12项名次见上方合并卡片/)
+  assert.match(component, /单项名次按所选指标的估计值降序计算。检索和分页只影响当前列表，名次沿用全群结果。综合相对预警单独列示。/)
   assert.match(warningComponent, /综合分 ≥/)
   assert.match(warningComponent, /分母仅为使用相同有效结局完成综合比较的对象/)
   assert.match(warningComponent, /修改阈值只更新本页统计，不重新调用模型/)
@@ -190,12 +192,15 @@ test('shared threshold and normative row identifiers do not replace source IDs o
 test('client table sorts all cohort members, retains excluded records, and paginates display only', () => {
   const parsed = compiler.parse(component, { filename: componentPath })
   const ast = ts.createSourceFile(componentPath, parsed.descriptor.scriptSetup.content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-  const names = ['view', 'skippedReasons', 'tableRows', 'visibleRows', 'pageStart', 'pageEnd']
+  const names = ['view', 'skippedReasons', 'tableRows', 'filteredRows', 'visibleRows', 'pageStart', 'pageEnd']
   const statements = ast.statements.filter(node => ts.isVariableStatement(node) && node.declarationList.declarations.some(item => names.includes(item.name.getText(ast)))).map(node => node.getText(ast)).join('\n')
   const props = vue.reactive({ result: fixture(45, 2), target: 'sbp' })
   const tablePage = vue.ref(1)
+  const recordQuery = vue.ref('')
+  const recordFilter = vue.ref('all')
+  const warning = load('cohortWarning.ts', { './riskPrediction': risk, './riskCohort': cohort, './riskPalette': load('riskPalette.ts') })
   const exports = {}
-  vm.runInNewContext(ts.transpileModule(statements + '\nexports.view=view;exports.rows=tableRows;exports.visible=visibleRows;exports.reasons=skippedReasons;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, { exports, props, computed: vue.computed, buildCohortView: cohort.buildCohortView, tableOrder: vue.ref('rank'), tablePage, pageSize: vue.ref(20) })
+  vm.runInNewContext(ts.transpileModule(statements + '\nexports.view=view;exports.rows=tableRows;exports.visible=visibleRows;exports.reasons=skippedReasons;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, { exports, props, computed: vue.computed, buildCohortView: cohort.buildCohortView, cohortDisplayId: warning.cohortDisplayId, predictionHasValue: risk.predictionHasValue, recordQuery, recordFilter, tableOrder: vue.ref('rank'), tablePage, pageSize: vue.ref(20) })
   assert.equal(exports.rows.value.length, 45)
   assert.equal(exports.visible.value.length, 20)
   assert.equal(exports.visible.value[0].record.row_number, 45, 'Highest value is outside the original first twenty and must rank globally')
@@ -204,7 +209,24 @@ test('client table sorts all cohort members, retains excluded records, and pagin
   assert.equal(exports.visible.value.length, 5)
   assert.equal(exports.visible.value.filter(row => !row.record.input).length, 2)
   assert.deepEqual(plain(exports.reasons.value), [{ reason: 'BMI缺测', count: 2 }])
+  tablePage.value = 1
+  recordQuery.value = 'p-000041'
+  assert.equal(exports.visible.value.length, 1)
+  assert.equal(exports.visible.value[0].record.row_number, 41)
+  assert.equal(exports.visible.value[0].rank, 5, 'Filtered table retains original global rank')
+  recordQuery.value = '6z'
+  assert.equal(exports.visible.value.length, 0)
+  recordQuery.value = ''
+  recordFilter.value = 'skipped'
+  assert.equal(exports.visible.value.length, 2)
+  assert.ok(exports.visible.value.every(row => !row.record.input))
+  recordFilter.value = 'estimated'
+  assert.equal(exports.visible.value.length, 20)
+  assert.equal(exports.rows.value.length, 45)
   props.target = 'dbp'
+  assert.equal(exports.visible.value.length, 0)
+  recordFilter.value = 'withheld'
+  assert.equal(exports.visible.value.length, 20)
   assert.equal(exports.rows.value.length, 45)
   assert.equal(exports.view.value.estimated_count, 0)
   assert.equal(exports.view.value.withheld_count, 43)

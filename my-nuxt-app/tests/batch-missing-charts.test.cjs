@@ -15,7 +15,7 @@ function render(overrides = {}) {
   vm.runInContext(compiled.outputText, context)
   const options = {}
   const echarts = {
-    graphic: { LinearGradient: class {} },
+    graphic: { LinearGradient: class { constructor(x, y, xx, yy, stops) { this.stops = stops } } },
     init: element => ({ setOption: option => { options[element.id] = option } })
   }
   const analysis = {
@@ -43,6 +43,10 @@ test('null/strings are not plotted as exposure points, genuine numeric zero is r
   assert.equal(option.series[0].data[0][2], 0)
   assert.equal(option.series[1].data.length, 1)
   assert.equal(option.series[1].data[0][2], 75)
+  const radius = option.series[0].symbolSize
+  assert.equal(radius([41, 125, 0, 80]), 9)
+  assert.equal(radius([42, 150, 75, 95]), 25)
+  for (const invalid of [[], [42, 150], [42, 150, null], [42, 150, NaN], [42, 150, '75']]) assert.equal(radius(invalid), 0)
 })
 
 test('empty first metal does not erase the other density series axis', () => {
@@ -57,4 +61,15 @@ test('missing boxplot is an absent category slot, not a zero-valued box', () => 
   assert.equal(option.series[0].data[0], '-')
   assert.deepEqual(Array.from(option.series[0].data[1]), [-1, -0.5, 0, 0.5, 1])
   assert.equal(option.xAxis.data.length, 2)
+})
+
+test('chart palettes wrap for series and categories beyond the original palette size', () => {
+  const categories = Array.from({ length: 12 }, (_, i) => ({ name: 'g-' + i, value: i, values: [i] }))
+  const options = render({
+    histogram: { labels: ['A'], series: categories },
+    demographics: { marital: [], education: categories, income: [] }
+  })
+  for (const item of [...options.batchChartParallel.series, ...options.batchChartEducation.series[0].data]) {
+    for (const stop of item.itemStyle.color.stops) assert.match(stop.color, /^#[0-9A-F]{6}([0-9A-F]{2})?$/i)
+  }
 })

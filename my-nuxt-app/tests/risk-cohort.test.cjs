@@ -21,17 +21,48 @@ function load(name) {
 const cohort = load('riskCohort')
 const targets = ['sbp', 'dbp', 'creatinine', 'bun', 'uric_acid', 'uacr', 'hba1c', 'cholesterol', 'hdl', 'alt', 'ast', 'ggt']
 function fixture(count = 601) {
-  const records = Array.from({ length: count }, (_, index) => ({ row_number: index + 1, person_id: String(93703 + index), status: 'ESTIMATES_NOT_DIAGNOSES', input: { person: { age: 40, gender: index % 2 ? 'female' : 'male' } },
-    results: targets.map(target => ({ target, label_zh: target, unit: 'unit', prediction: index, status: 'EXPLORATORY_ESTIMATE' })) }))
+  const records = Array.from({ length: count }, (_, index) => ({ row_number: index + 1, person_id: String(93703 + index), status: 'ESTIMATES_NOT_DIAGNOSES', input: { person: { id: String(93703 + index), age: 40, gender: index % 2 ? 'female' : 'male' } },
+    results: targets.map(target => ({ target, label_zh: target, unit: target === 'sbp' || target === 'dbp' ? 'mmHg' : 'unit', prediction: index, status: 'EXPLORATORY_ESTIMATE' })) }))
   const stats = { n: count, mean: (count - 1) / 2, median: (count - 1) / 2, q1: 0, q3: count - 1, min: 0, max: count - 1, std: 1 }
   const group = { group: 'male', label_zh: '男性', eligible_count: count, estimated_count: count, withheld_count: 0, mean_prediction: stats.mean, statistics: stats }
   return { model_version: 'fixture', run_id: 'fixture', profile: 'basic', file_id: 'FILE-1234abcd', complete: true, analysis_scope: 'all_uploaded_records',
     total_records: count, limit: count, offset: 0, has_more: false, processed_records: count, skipped_records: 0, records,
-    summary: targets.map(target => ({ target, label_zh: target, unit: 'unit', estimated_count: count, mean_prediction: stats.mean, withheld_count: 0, statistics: { ...stats },
+    summary: targets.map(target => ({ target, label_zh: target, unit: target === 'sbp' || target === 'dbp' ? 'mmHg' : 'unit', estimated_count: count, mean_prediction: stats.mean, withheld_count: 0, statistics: { ...stats },
       histogram: { status: 'AVAILABLE', bin_edges: [0, count], counts: [count], counted_records: count }, by_gender: [group], by_age_band: [{ ...group, group: '40_59', label_zh: '40–59岁' }] })), warnings: [] }
 }
 const plain = value => JSON.parse(JSON.stringify(value))
 
+test('both unrounded means, individual units, summary units and row identities must agree', () => {
+  for (const change of [
+    result => { result.summary[0].mean_prediction = 163 },
+    result => { result.summary[0].statistics.mean = 163 },
+    result => { result.summary[0].mean_prediction = result.summary[0].statistics.mean = 163 },
+    result => { result.summary[0].statistics.mean = '122' },
+    result => { result.summary[1].unit = 'kPa'; result.records.forEach(row => { row.results[1].unit = 'kPa' }) },
+    result => { result.records[1].results[0].unit = 'kPa' },
+    result => { result.records[0].results[2].unit = 'different' },
+    result => { delete result.records[1].input.person.id },
+    result => { result.summary[1] = null },
+  ]) {
+    const result = fixture(2)
+    result.records[0].results[0].prediction = 120
+    result.records[1].results[0].prediction = 124
+    result.summary[0].mean_prediction = result.summary[0].statistics.mean = 122
+    assert.equal(cohort.cohortResponseError(result), null)
+    change(result)
+    assert.ok(cohort.cohortResponseError(result))
+  }
+})
+test('roundoff is tolerated but a missing mean must not be materialized as zero', () => {
+  const result = fixture(3)
+  result.summary[0].statistics.mean += 1e-12
+  assert.equal(cohort.cohortResponseError(result), null)
+  result.records.forEach(row => { row.results[0].status = 'INSUFFICIENT_VALIDATED_ACCURACY'; row.results[0].prediction = null })
+  Object.assign(result.summary[0], { estimated_count: 0, withheld_count: 3, statistics: { n: 0, mean: null }, mean_prediction: null })
+  assert.equal(cohort.cohortResponseError(result), null)
+  result.summary[0].mean_prediction = 0
+  assert.ok(cohort.cohortResponseError(result))
+})
 test('a result after row 500 enters the global ranking instead of disappearing behind the first page', () => {
   const result = fixture()
   assert.equal(cohort.cohortResponseError(result), null)
@@ -66,7 +97,7 @@ test('tie ordering is deterministic and true zero remains in ranking', () => {
 test('withheld values never enter charts or ranking even if an upstream numeric field is present', () => {
   const result = fixture(3)
   for (const row of result.records) Object.assign(row.results[0], { status: 'INSUFFICIENT_VALIDATED_ACCURACY', prediction: 999, reason: '验证不足' })
-  Object.assign(result.summary[0], { estimated_count: 0, withheld_count: 3, statistics: { n: 0 }, histogram: { status: 'UNAVAILABLE', counts: [], bin_edges: [], counted_records: 0 } })
+  Object.assign(result.summary[0], { estimated_count: 0, withheld_count: 3, statistics: { n: 0, mean: null }, histogram: { status: 'UNAVAILABLE', counts: [], bin_edges: [], counted_records: 0 } })
   const view = cohort.buildCohortView(result, 'sbp')
   assert.equal(view.rankings.length, 0)
   assert.equal(view.statistics, null)
@@ -78,7 +109,7 @@ test('all-ineligible input remains a complete cohort with exclusions, not a fake
   const result = fixture(3)
   result.records = result.records.map(row => ({ ...row, input: undefined, status: 'INPUT_NOT_ELIGIBLE', reason: 'BMI缺失', results: null }))
   Object.assign(result, { processed_records: 0, skipped_records: 3 })
-  result.summary = result.summary.map(row => ({ ...row, estimated_count: 0, withheld_count: 0, mean_prediction: null, statistics: { n: 0 }, histogram: { counts: [], bin_edges: [], counted_records: 0 } }))
+  result.summary = result.summary.map(row => ({ ...row, estimated_count: 0, withheld_count: 0, mean_prediction: null, statistics: { n: 0, mean: null }, histogram: { counts: [], bin_edges: [], counted_records: 0 } }))
   assert.equal(cohort.cohortResponseError(result), null)
   const view = cohort.buildCohortView(result, 'sbp')
   assert.equal(view.excluded.length, 3)
@@ -97,8 +128,11 @@ test('sex and age plots use group means in native units, never disease percentag
   for (const group of ['gender', 'age']) {
     const option = cohort.buildCohortGroupOption(result, 'sbp', group)
     assert.equal(option.series[0].data[0], 1.5)
-    assert.equal(option.yAxis.name, 'unit')
+    assert.equal(option.yAxis.name, 'mmHg')
     assert.match(option.tooltip.formatter([{ dataIndex: 0 }]), /未调整混杂/)
+    for (const dataIndex of [999, -1, undefined, '0']) {
+      assert.equal(option.tooltip.formatter([{ dataIndex }]), '')
+    }
     assert.equal(option.xAxis.axisLabel.interval, 0, 'All group labels stay visible at desktop card width')
     if (group === 'age') {
       assert.equal(option.xAxis.data[0], '60–80岁')

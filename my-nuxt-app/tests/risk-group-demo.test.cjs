@@ -17,7 +17,7 @@ const measurements = {
   cd: { sample: 'whole_blood', unit: 'ug/L', analyte: 'cadmium', confirmed: true },
   hg: { sample: 'whole_blood', unit: 'ug/L', analyte: 'total_mercury', confirmed: true },
 }
-const payload = { import_result: { file_id: 'FILE-1234abcd', filename: 'NHANES_2017-2018_risk_demo_20.csv' },
+const payload = { import_result: { file_id: 'FILE-1234abcd', total_records: 20, columns: ['SEQN', 'BMX_J__BMXBMI'], filename: 'NHANES_2017-2018_risk_demo_20.csv' },
   provenance: { id: 'nhanes_2017_2018_risk_demo_20', rows: 20, cycle: '2017-2018' }, measurements }
 function setup(overrides = {}) {
   const calls = { imports: 0, confirms: 0, batches: [], batchThresholds: [] }
@@ -26,13 +26,14 @@ function setup(overrides = {}) {
     groupDemoLoading: vue.ref(false), groupDemoVariant: vue.ref('standard'), isReasoning: vue.ref(false), mode: vue.ref('batch'),
     cohortWarningThreshold: vue.ref(80), cohortWarningDemoPreset: vue.ref(null),
     serviceStatus: vue.ref({ ready: true }), predictionError: vue.ref(''),
-    batchIntake: vue.ref(null), batchResult: vue.ref(null),
+    intake: vue.ref(null), batchIntake: vue.ref(null), batchResult: vue.ref(null),
     draft: vue.ref({ person: { age: null }, measurements: {} }), inputErrors: vue.ref([]),
     inputDialog: vue.ref(true), intakeNotice: vue.ref(''), demoNotice: vue.ref(''),
   }
   const context = vm.createContext({
     ...state, acceptInputSource() {}, clonePrediction: plain, METAL_FIELDS: ['pb', 'cd', 'hg'].map(key => ({ key })),
-    measurementErrors: values => Object.keys(measurements).filter(key => !values[key]?.confirmed),
+    createPredictionDraft: id => ({ person: { id, age: null }, measurements: {} }), createParticipantCode: () => 'P-000029',
+    batchReviewErrors: values => Object.keys(measurements).filter(key => !values[key]?.confirmed),
     api: { importPredictionBatchDemo: async () => { calls.imports++; return { success: true, data: plain(payload) } } },
     ElMessageBox: { confirm: async () => { calls.confirms++ } },
     nextTick: async () => {}, runBatch: async (...args) => { calls.batches.push(args); calls.batchThresholds.push(state.cohortWarningThreshold.value) },
@@ -44,7 +45,11 @@ function setup(overrides = {}) {
 
 test('empty batch page imports actual server file and metadata then invokes real batch workflow', async () => {
   const { state, calls, run } = setup()
+  state.draft.value.person = { id: 'DEMO-001', age: 42 }
+  state.intake.value = plain(state.draft.value)
   await run()
+  assert.equal(state.intake.value, null)
+  assert.notEqual(state.draft.value.person.id, 'DEMO-001')
   assert.equal(calls.imports, 1)
   assert.equal(calls.confirms, 0)
   assert.deepEqual(calls.batches, [[]], 'One complete-file computation, without an offset or first-page limit')
@@ -76,6 +81,8 @@ test('cancelled replacement preserves uploaded input, metadata and previous comp
 test('import failure and invalid metadata do not overwrite current data', async () => {
   for (const response of [{ success: false, error: 'hash failed' }, { success: true, data: { ...plain(payload), measurements: {} } },
     { success: true, data: { ...plain(payload), provenance: {} } },
+    { success: true, data: { ...plain(payload), import_result: { ...payload.import_result, total_records: 10 } } },
+    { success: true, data: { ...plain(payload), import_result: { ...payload.import_result, columns: ['SEQN'] } } },
     { success: true, data: { ...plain(payload), measurements: { ...plain(measurements), pb: { confirmed: false } } } }]) {
     const { state, calls, run } = setup({ api: { importPredictionBatchDemo: async () => response } })
     state.batchIntake.value = { file_id: 'FILE-aabbccdd' }

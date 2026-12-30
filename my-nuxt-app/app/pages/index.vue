@@ -1,51 +1,29 @@
 <template>
-  <div class="research-system-home">
+  <div class="research-system-home" :class="{edition:clinical,starlit:clinical&&night}">
     <header :class="['system-nav', { 'nav-scrolled': isScrolled }]">
       <div class="nav-wrapper">
         <div class="nav-left">
           <div class="logo-mark">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <CareMark v-if="clinical"/>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
             </svg>
           </div>
           <span class="logo-text" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }}</span><span class="logo-text-mobile" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }}</span>
         </div>
         
-        <nav class="nav-menu" aria-label="主要功能">
-          <div class="nav-item">
-            <NuxtLink to="/datainput">数据接入</NuxtLink>
-            <div class="dropdown">
-              <NuxtLink to="/datainput">单人录入与群体导入</NuxtLink>
-              <NuxtLink to="/data-cleaning">数据清洗与格式转换</NuxtLink>
-            </div>
-          </div>
-          <div class="nav-item">
-            <NuxtLink to="/risk?mode=individual">风险分析</NuxtLink>
-            <div class="dropdown">
-              <NuxtLink to="/risk?mode=individual">单人风险分析</NuxtLink>
-              <NuxtLink to="/risk?mode=batch">群体风险分析</NuxtLink>
-            </div>
-          </div>
-          <div class="nav-item">
-            <NuxtLink to="/plan">方案推荐</NuxtLink>
-          </div>
-          <div class="nav-item">
-            <NuxtLink to="/agent">知识服务</NuxtLink>
-            <div class="dropdown">
-              <NuxtLink to="/agent">医学知识问答</NuxtLink>
-              <NuxtLink to="/causal">因果知识推理</NuxtLink>
-            </div>
-          </div>
-        </nav>
-        
+        <SiteNavigation/>
+
         <div class="nav-right">
+          <button v-if="clinical" type="button" class="open-tools" aria-label="查找功能" title="查找功能" @click="openFinder?.()"><el-icon><Search/></el-icon></button>
           <a class="btn-outline" href="#experience-guide">体验指南</a>
+          <EditionSwitch v-if="cloud" />
           <button class="btn-primary" @click="goToWorkspace">进入工作台</button>
         </div>
       </div>
     </header>
 
-    <div class="data-space-bg">
+    <div v-if="!clinical" class="data-space-bg">
       <div class="particle p-pb">Pb</div>
       <div class="particle p-hg">Hg</div>
       <div class="particle p-cr">Cr</div>
@@ -59,13 +37,17 @@
     </div>
 
     <main class="content-wrapper">
+      <HomeChapters v-if="clinical" :night="night" />
+      <HomeIntro id="overview" v-if="clinical" :night="night" :mode="mode" @sky="select" @replay="spotlight?.start()" />
+      <template v-else>
       <section class="hero-section animate-on-scroll">
         <h1 class="title" :aria-label="PRODUCT_NAME">
           <span class="title-dark">面向职业金属复合暴露的</span><br />
           <span class="title-blue">智能干预推荐与决策支持系统</span>
         </h1>
         <p class="subtitle">
-          连接数据接入、风险分析、医学知识与干预方案，让职业金属暴露相关信息更易理解。<br/>从单人指标到群体数据，探索有依据的健康管理与决策支持。
+          <template v-if="clinical">从一份检测记录到一组随访任务，追踪职业暴露人群的健康变化。<br/>核对分析结果，查阅干预依据，记录每一次复评。</template>
+          <template v-else>连接数据接入、风险分析、医学知识与干预方案，让职业金属暴露相关信息更易理解。<br/>从单人指标到群体数据，探索有依据的健康管理与决策支持。</template>
         </p>
         <div class="core-mission-badge">
           <el-icon><Monitor /></el-icon>
@@ -92,12 +74,23 @@
         </svg>
       </div>
 
-      <section id="capabilities" ref="capabilities" class="capability-blocks showcase-list" aria-label="功能概览">
+      </template>
+      <section v-if="clinical" id="case-journey" class="case-stage" aria-label="个人干预流程">
+        <HomeCaseJourney/>
+      </section>
+      <section v-if="clinical" id="capabilities" class="spotlight" ref="capabilities" aria-label="功能概览"><FollowSpotlight ref="spotlight"/></section>
+      <section v-else id="capabilities" ref="capabilities" class="capability-blocks showcase-list" aria-label="功能概览">
         <div class="showcase-card animate-on-scroll">
           <div class="media-container interactive-card"
                @mousemove="(e) => handleMouseMove(e, 0)"
                @mouseleave="handleMouseLeave(0)">
-            <div class="mock-ui-clean float-anim">
+            <NuxtLink v-if="clinical" class="mock-ui-clean follow-example" to="/assessment?id=P-017">
+              <span>合成档案　P-017</span>
+              <div class="data-row"><span>基线诊室血压</span><b>146/90 <small>mmHg</small></b></div>
+              <div class="data-row"><span>第 12 周诊室血压</span><b>128/78 <small>mmHg</small></b></div>
+              <strong>查阅随访记录 →</strong>
+            </NuxtLink>
+            <div v-else class="mock-ui-clean float-anim">
               <div class="alert-badge pulse-red">
                 <el-icon><Warning /></el-icon> 展示示意
               </div>
@@ -189,29 +182,33 @@
         </div>
       </section>
 
-      <section id="experience-guide" ref="experienceGuide" class="experience-guide" data-workflow-art aria-labelledby="experience-guide-title">
+      <HomeCohort v-if="clinical" id="cohort" />
+      <section id="experience-guide" ref="experienceGuide" class="experience-guide" data-workflow-art aria-labelledby="experience-guide-title" tabindex="-1">
         <div class="guide-heading"><span>快速开始</span><h2 id="experience-guide-title">选择适合你的体验方式</h2></div>
         <div class="guide-options">
           <NuxtLink to="/datainput" class="guide-card guide-analysis">
-            <img class="guide-art" :src="exposureIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
+            <GuideVisual v-if="clinical" kind="analysis" />
+            <img v-else class="guide-art" :src="exposureIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
             <strong>01 · 体验数据分析</strong>
             <span>载入公开案例，查看单人或群体的数据与分析结果。</span>
             <b>进入数据接入 →</b>
           </NuxtLink>
           <NuxtLink to="/data-cleaning" class="guide-card guide-cleaning">
-            <img class="guide-art" :src="cleaningIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
+            <GuideVisual v-if="clinical" kind="cleaning" />
+            <img v-else class="guide-art" :src="cleaningIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
             <strong>02 · 整理一份表格</strong>
             <span>用合成案例体验清洗预览，并下载规范 CSV 文件。</span>
             <b>体验数据清洗 →</b>
           </NuxtLink>
           <NuxtLink to="/agent" class="guide-card guide-medicine">
-            <img class="guide-art" :src="evidenceIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
+            <GuideVisual v-if="clinical" kind="library" />
+            <img v-else class="guide-art" :src="evidenceIllustration" alt="" width="300" height="200" loading="lazy" decoding="async">
             <strong>03 · 查询医学知识</strong>
-            <span>直接提出问题，阅读回答及其引用的资料。</span>
+            <span>{{ clinical && !cloud ? '检索专题问答，追溯研究证据与原始出处。' : '直接提出问题，阅读回答及其引用的资料。' }}</span>
             <b>开始知识问答 →</b>
           </NuxtLink>
         </div>
-        <p id="experience-note" class="guide-note">公开体验请使用公开或合成示例。分析与方案仅供研究参考，不能替代专业诊疗。</p>
+        <p id="experience-note" class="guide-note">{{ clinical && !cloud ? '本地演练仅使用公开或合成数据。分析与方案供研究参考，不能替代专业诊疗。' : '公开体验请使用公开或合成示例。分析与方案仅供研究参考，不能替代专业诊疗。' }}</p>
       </section>
     </main>
 
@@ -220,12 +217,13 @@
         <div class="footer-content">
           <div class="footer-brand">
             <div class="footer-logo">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <CareMark v-if="clinical"/>
+              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                 <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
               </svg>
               {{ PRODUCT_SHORT_NAME }}
             </div>
-            <p class="brand-slogan">负责任地构建健康数据网络，为职业环境筑起科学防线。</p>
+            <p class="brand-slogan">{{clinical ? PRODUCT_NAME : '负责任地构建健康数据网络，为职业环境筑起科学防线。'}}</p>
           </div>
           
           <div class="footer-links-grid">
@@ -242,14 +240,22 @@
             </div>
             <div class="link-column">
               <h4>知识服务</h4>
-              <NuxtLink to="/causal">因果知识推理</NuxtLink>
+              <NuxtLink to="/causal">{{ clinical ? '职业暴露图谱' : '因果知识推理' }}</NuxtLink>
               <NuxtLink to="/agent">医学知识问答</NuxtLink>
             </div>
             <div class="link-column">
+              <template v-if="clinical">
+                <h4>随访管理</h4>
+                <NuxtLink to="/workbench">随访工作台</NuxtLink>
+                <NuxtLink to="/assessment?scope=group">专项档案</NuxtLink>
+                <NuxtLink to="/reports">报告中心</NuxtLink>
+              </template>
+              <template v-else>
               <h4>使用帮助</h4>
               <a href="#capabilities">功能概览</a>
               <a href="#experience-guide">体验指南</a>
               <a href="#experience-note">使用说明</a>
+              </template>
             </div>
           </div>
         </div>
@@ -267,8 +273,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { Warning, Monitor } from '@element-plus/icons-vue'
+import { ref, onActivated, onDeactivated } from 'vue'
+import { Warning, Monitor, Search } from '@element-plus/icons-vue'
 import { PRODUCT_NAME, PRODUCT_SHORT_NAME } from '~/utils/product'
 import exposureIllustration from '~/assets/illustrations/workflow/exposure-analysis.svg?no-inline'
 import cleaningIllustration from '~/assets/illustrations/workflow/table-cleaning.svg?no-inline'
@@ -276,14 +282,19 @@ import evidenceIllustration from '~/assets/illustrations/workflow/medical-eviden
 
 useHead({ title: PRODUCT_NAME })
 
+const openFinder = inject('openFinder', null)
 const isScrolled = ref(false)
+const {mode,night,select} = useSkySchedule()
 const waveDots = ref([])
 const experienceGuide = ref(null)
 const capabilities = ref(null)
+const spotlight = ref(null)
 
 // ✨ 跳转到数据录入控制台
+const clinical = String(useRuntimeConfig().public.clinicalPreview) === 'true'
+const cloud = String(useRuntimeConfig().public.cloudEdition) === 'true'
 const goToWorkspace = async () => {
-  await navigateTo('/datainput')
+  await navigateTo(clinical ? '/workbench' : '/datainput')
 }
 
 const handleScroll = () => {
@@ -323,10 +334,13 @@ const generateWaveDots = () => {
   waveDots.value = dots
 }
 
-onMounted(() => {
-  window.addEventListener('scroll', handleScroll)
-  generateWaveDots()
-  const observer = new IntersectionObserver((entries) => {
+let observer
+let anchorFrame
+onActivated(() => {
+  handleScroll()
+  window.addEventListener('scroll', handleScroll, {passive:true})
+  if (!clinical && !waveDots.value.length) generateWaveDots()
+  observer = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       if (entry.isIntersecting) {
         entry.target.classList.add('is-visible')
@@ -334,14 +348,19 @@ onMounted(() => {
       }
     })
   }, { threshold: 0.15, rootMargin: '0px 0px -20px 0px' })
-  document.querySelectorAll('.animate-on-scroll').forEach(el => observer.observe(el))
+  if (clinical) observer.observe(experienceGuide.value)
+  else document.querySelectorAll('.research-system-home .animate-on-scroll').forEach(el => observer.observe(el))
   const section = { '#experience-guide': experienceGuide, '#capabilities': capabilities }[window.location.hash]
   if (section) {
-    requestAnimationFrame(() => section.value?.scrollIntoView({ block: 'start', behavior: 'instant' }))
+    anchorFrame = requestAnimationFrame(() => section.value?.scrollIntoView({ block: 'start', behavior: 'instant' }))
   }
 })
 
-onUnmounted(() => window.removeEventListener('scroll', handleScroll))
+onDeactivated(() => {
+  window.removeEventListener('scroll', handleScroll)
+  cancelAnimationFrame(anchorFrame)
+  observer?.disconnect()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -384,42 +403,6 @@ $color-border: #E5E7EB;
       width: 28px; height: 28px; color: $color-primary; display: flex; align-items: center;
     }
     .logo-text { font-weight: 700; font-size: 1.15rem; }
-  }
-  
-  .nav-menu {
-    display: flex; gap: 32px; height: 100%;
-    .nav-item {
-      position: relative; display: flex; align-items: center; height: 100%;
-      > a {
-        color: $color-text-muted; text-decoration: none; 
-        font-size: 1.05rem; font-weight: 600;
-        transition: color 0.2s;
-        &:hover, &.active { color: $color-primary; }
-      }
-
-      .dropdown {
-        position: absolute;
-        top: 100%; left: 50%;
-        transform: translateX(-50%) translateY(15px);
-        background: #ffffff; border: 1px solid rgba(0,0,0,0.05);
-        border-radius: 12px;
-        box-shadow: 0 10px 30px -5px rgba(0,0,0,0.1);
-        padding: 8px 0; min-width: 170px; opacity: 0; visibility: hidden;
-        transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); display: flex; flex-direction: column; z-index: 200;
-        &::before {
-          content: ''; position: absolute; top: -6px; left: 50%;
-          transform: translateX(-50%) rotate(45deg);
-          width: 12px; height: 12px; background: #ffffff;
-          border-left: 1px solid rgba(0,0,0,0.05); border-top: 1px solid rgba(0,0,0,0.05);
-        }
-        a {
-          color: $text-main;
-          padding: 12px 24px; font-size: 0.95rem; text-decoration: none; 
-          font-weight: 500; transition: all 0.2s; &:hover { color: $color-primary; background: #F9FAFB; }
-        }
-      }
-      &:hover .dropdown, &:focus-within .dropdown { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
-    }
   }
   
   .nav-right {
@@ -499,6 +482,10 @@ $color-border: #E5E7EB;
 
 .mock-ui-clean {
   background: #ffffff; padding: 35px 40px; border-radius: 20px; border: 1px solid #E5E7EB; width: 75%; box-shadow: 0 20px 40px -10px rgba(0,0,0,0.08);
+  &.follow-example{display:block;text-decoration:none;color:#213d56;font-size:15px;max-width:100%;box-sizing:border-box}
+  &.follow-example>span,&.follow-example>strong{display:block;color:#106965;font-size:14px;font-weight:600;padding-block:10px}
+  &.follow-example .data-row{display:flex;justify-content:space-between;align-items:center;font-size:15px;gap:4px 12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #e4edf1}
+  &.follow-example small{font-size:12px;font-weight:500}
   .alert-badge { display: inline-flex; align-items: center; gap: 8px; background: #FEF2F2; color: #EF4444; border: 1px solid #FCA5A5; padding: 8px 18px; border-radius: 30px; font-size: 1.05rem; margin-bottom: 25px; font-weight: 600; }
   .pulse-red { animation: pulseRed 2s infinite; }
   .interactive-row { display: flex; justify-content: space-between; font-size: 1.15rem; padding: 14px 10px; border-bottom: 1px solid #F3F4F6; transition: all 0.3s ease; cursor: pointer; border-radius: 8px; .label-text { color: #4B5563; } &:hover { background: #F9FAFB; transform: translateX(8px); border-bottom-color: transparent; } }
@@ -545,7 +532,6 @@ $color-border: #E5E7EB;
 
 @media (max-width: 992px) {
   .showcase-card { flex-direction: column; gap: 40px; text-align: center; }
-  .system-nav .nav-menu { display: none; }
   .hero-section .title { font-size: 2.5rem; }
   .causal-graph-interactive { transform: scale(0.8); }
   .footer-content { flex-direction: column; gap: 40px; }
@@ -604,7 +590,6 @@ $color-border: #E5E7EB;
   }
 }
 @media screen and (max-width: 1200px) {
-  .system-nav .nav-menu { gap: 16px; }
   .system-nav .nav-left .logo-text { font-size: .95rem; }
   .system-nav .nav-right button { padding: 0 12px; }
 }
@@ -668,4 +653,110 @@ $color-border: #E5E7EB;
   .animate-on-scroll { opacity: 1; transform: none; transition: none; }
   .particle, .wave-dot, .float-anim, .pulse-red, .flow-path-anim, .node-action { animation: none !important; }
 }
+
+.research-system-home.edition{
+  background:white;font-family:inherit;
+  .system-nav{
+    height:76px;background:linear-gradient(180deg,#fff 12%,#ffffffb3 77%,#ffffff00);
+    border-bottom:1px solid transparent;box-shadow:none;transition:background-color .24s,border-color .24s,box-shadow .24s
+  }
+  &.starlit .system-nav:not(.nav-scrolled){
+    background:transparent;
+    .logo-text,.logo-text-mobile,.open-tools,.btn-outline,:deep(.portal-menu .heading-link){color:#e1edff}
+    :deep(.portal-menu .expanded .heading-link){color:#89ceff}
+    :deep(.portal-menu){--accent:#86ccff}
+    .btn-primary,.open-tools:hover,.btn-outline:hover{color:white;background:#ffffff23}
+    .btn-primary:hover{background:#ffffff38}
+  }
+  .system-nav.nav-scrolled{
+    background:#fff;border-bottom-color:#1b31520e;
+    backdrop-filter:none;box-shadow:0 3px 18px #142c4d06
+  }
+  .system-nav .nav-wrapper{
+    max-width:1560px;padding-inline:clamp(26px,3.1vw,54px);gap:clamp(22px,3.5vw,64px);white-space:nowrap
+  }
+  .system-nav .nav-left{gap:10px}
+  .system-nav .nav-left .logo-text{font-size:clamp(16px,1.25vw,19px);letter-spacing:-.018em}
+  .system-nav .nav-right {align-items:center; gap:6px}
+  @media(max-width:1120px){
+    .nav-right:has(.edition-switch) .btn-outline{display:none}
+  }
+  @media(max-width:600px){
+    .system-nav .nav-wrapper:has(.edition-switch){padding-inline:12px;gap:5px}
+    .system-nav .nav-right:has(.edition-switch){gap:5px}
+  }
+  @media(max-width:460px){
+    .system-nav .nav-right:has(.edition-switch) .open-tools{display:none}
+  }
+  @media(max-width:350px){
+    .system-nav .nav-wrapper:has(.edition-switch) .logo-mark{display:none}
+  }
+  .system-nav .nav-right .open-tools {width:38px;height:38px;padding:0;justify-content:center;border:0;border-radius:50%;color:#282f3f;background:transparent;font-size:18px}
+  .system-nav .nav-right .open-tools:hover {background:#f2f4f7}
+  .nav-right .btn-outline{border:none;background:none;box-shadow:none;color:#353d49;font-size:14px;font-weight:500}
+  .nav-right .btn-primary{padding:9px 18px;border-radius:30px;background:#161922;border:0;box-shadow:none;font-size:14px;font-weight:500}
+  .nav-right .btn-primary:hover{background:#242a38}
+  @media(min-width:993px) and (max-width:1200px){
+    .system-nav{height:68px}
+    .system-nav .nav-wrapper{padding-inline:20px;gap:16px}
+    .system-nav .nav-right{gap:2px}
+    .system-nav .nav-right .btn-outline{padding-inline:9px}
+    .system-nav .nav-right .btn-primary{padding-inline:13px}
+  }
+  @media(max-width:992px){.system-nav{height:64px}}
+  .content-wrapper{padding:0;max-width:none}
+  .case-stage{padding-block:clamp(60px,7vw,116px)}
+  #case-journey,#cohort{scroll-margin-top:74px}
+  .case-stage,.spotlight,.experience-guide{max-width:1230px;width:90%;margin:0 auto;scroll-margin-top:82px}
+  .experience-guide{margin:88px auto;padding:0;border:0}
+  .guide-heading{margin-bottom:28px}
+  .guide-heading>span{font-size:15px;color:#225edd}
+  .guide-heading h2{font-size:clamp(24px,3vw,42px);font-weight:680;letter-spacing:-.036em;color:#171a22}
+  .guide-options{gap:22px}
+  .guide-card{border-radius:23px;border-color:#21366510;padding:0 26px 26px;box-shadow:0 8px 32px -15px #20366521;overflow:hidden}
+  .guide-card:hover{box-shadow:0 12px 44px -13px #15356629;transform:translateY(-3px)}
+  .guide-card .guide-art{height:160px;margin:0 -26px 18px;width:calc(100% + 52px);max-width:none}
+  .guide-card.guide-analysis{--guide-ink:#165bd6;--guide-paper:linear-gradient(127deg,#f3f8ff,#e3efff)}
+  .guide-card.guide-cleaning{--guide-ink:#087d73;--guide-paper:linear-gradient(127deg,#f2fafa,#def7f3)}
+  .guide-card.guide-medicine{--guide-ink:#344eb8;--guide-paper:linear-gradient(127deg,#f6f6ff,#e6eaff)}
+  .guide-card :is(strong,span,b){margin-inline:0}
+  .guide-card b{margin-bottom:0}
+  .guide-card strong{color:#202636;font-size:19px;font-weight:650}
+  .guide-card span,.guide-card b{font-size:14px}
+  .guide-note{font-size:13px;color:#657183}
+  .system-footer{background:#f8f9fb;margin-top:0;padding-top:55px;border:0}
+  @media(max-width:980px){.guide-options{gap:12px}.guide-card{padding:0 16px 18px}.guide-card .guide-art{height:132px;margin-inline:-16px;width:calc(100% + 32px)}.guide-card strong{font-size:16px}.nav-right .btn-outline{display:none}}
+  @media(max-width:760px){.system-nav{height:55px}.system-nav .nav-wrapper{padding-inline:16px}.system-nav .nav-right .btn-primary{font-size:13px;height:35px;padding:7px 14px}.guide-options{grid-template-columns:1fr;gap:20px}.experience-guide{margin-block:48px}.guide-card .guide-art{height:150px}.guide-heading{margin-bottom:18px}}
+  @media(max-width:720px){
+    .guide-options{gap:14px}
+    .guide-card{padding:18px;grid-template-columns:minmax(0,1fr) 29%;border-radius:20px;gap:6px 10px;align-items:center;background:linear-gradient(100deg,#fff 49%,#f8faff)}
+    .guide-card.guide-cleaning{background:linear-gradient(100deg,#fff 49%,#f4fbfa)}
+    .guide-card.guide-medicine{background:linear-gradient(100deg,#fff 49%,#f6f7ff)}
+    .guide-card .guide-art{width:139%;height:100%;margin:0 0 0 -17%;background:none}
+    .guide-card :is(strong,span,b){margin:0;line-height:1.6}
+    .guide-card :is(span,b){font-size:13px}
+    .guide-card b{margin-top:5px}
+  }
+  @media(max-width:360px){
+    .system-nav .nav-wrapper{padding-inline:10px;gap:4px}
+    .system-nav .nav-right{gap:2px}
+    .system-nav .nav-left{gap:5px}
+    .system-nav .nav-right .btn-primary{font-size:12px;padding-inline:10px}
+  }
+  @media(prefers-reduced-motion:no-preference){
+    .nav-right :is(button,.btn-outline):active,.guide-card:active{transform:scale(.975);transition-duration:.09s}
+    .nav-right .open-tools:is(:hover,:focus-visible) .el-icon{transform:scale(1.12)}
+    .nav-right .open-tools .el-icon{transition:transform .24s}
+    .guide-card{transition:transform .25s,box-shadow .25s,border-color .25s}
+    .experience-guide.is-visible .guide-art{animation:guide-intro .6s cubic-bezier(.21,.72,.22,1) backwards}
+    .guide-card:nth-child(2) .guide-art{animation-delay:80ms}
+    .guide-card:nth-child(3) .guide-art{animation-delay:160ms}
+    .guide-card:focus-visible .guide-art{animation:none}
+  }
+  @media(prefers-reduced-motion:reduce){.guide-card:hover{transform:none}}
+}
+@media(prefers-reduced-motion:no-preference){
+  :global(html:has(.research-system-home.edition)){scroll-behavior:smooth}
+}
+@keyframes guide-intro{from{transform:translateY(14px);opacity:.32}}
 </style>

@@ -20,20 +20,26 @@ const warning = load('cohortWarning')
 const defs = warning.COHORT_WARNING_TARGETS
 const plain = value => JSON.parse(JSON.stringify(value))
 function fixture(count = 10) {
-  const records = Array.from({ length: count }, (_, index) => ({ row_number: index + 1, person_id: String(93703 + index), status: 'ESTIMATES_NOT_DIAGNOSES', input: { person: { age: 40, gender: index % 2 ? 'female' : 'male' } },
+  const records = Array.from({ length: count }, (_, index) => ({ row_number: index + 1, person_id: String(93703 + index), status: 'ESTIMATES_NOT_DIAGNOSES', input: { person: { id: String(93703 + index), age: 40, gender: index % 2 ? 'female' : 'male' } },
     results: defs.map(({ target, label_zh, unit, direction }) => ({ target, label_zh, unit, prediction: direction === 'LOW' ? count - index : index, status: 'EXPLORATORY_ESTIMATE' })) }))
   const stats = { n: count, mean: 4, median: 4, q1: 1, q3: 7, min: 0, max: 9, std: 1 }
-  return { model_version: 'fixture', run_id: 'fixture', profile: 'basic', file_id: 'FILE-1234abcd', complete: true, analysis_scope: 'all_uploaded_records',
+  const result = { model_version: 'fixture', run_id: 'fixture', profile: 'basic', file_id: 'FILE-1234abcd', complete: true, analysis_scope: 'all_uploaded_records',
     total_records: count, limit: count, offset: 0, has_more: false, processed_records: count, skipped_records: 0, records,
     summary: defs.map(({ target, label_zh, unit }) => ({ target, label_zh, unit, estimated_count: count, withheld_count: 0, mean_prediction: 4, statistics: { ...stats },
       histogram: { status: 'AVAILABLE', bin_edges: [0, count], counts: [count], counted_records: count }, by_gender: [], by_age_band: [] })), warnings: [] }
+  refreshCounts(result)
+  return result
 }
 function refreshCounts(result) {
   const eligible = result.records.filter(row => row.status === 'ESTIMATES_NOT_DIAGNOSES')
   result.processed_records = eligible.length; result.skipped_records = result.total_records - eligible.length
   for (const summary of result.summary) {
-    const count = eligible.filter(row => { const value = row.results.find(item => item.target === summary.target); return value.status === 'EXPLORATORY_ESTIMATE' && typeof value.prediction === 'number' && Number.isFinite(value.prediction) }).length
+    const predictions = eligible.map(row => row.results.find(item => item.target === summary.target))
+      .filter(item => item.status === 'EXPLORATORY_ESTIMATE' && Number.isFinite(item.prediction))
+      .map(item => item.prediction)
+    const count = predictions.length
     summary.estimated_count = count; summary.withheld_count = eligible.length - count; summary.statistics.n = count
+    summary.mean_prediction = summary.statistics.mean = count ? predictions.reduce((sum, x) => sum + x, 0) / count : null
   }
 }
 function withhold(result, indices) {
@@ -41,11 +47,22 @@ function withhold(result, indices) {
   refreshCounts(result)
 }
 
-test('the canonical 12 targets match the deployed registry, with low-end HDL only', () => {
-  const registry = JSON.parse(fs.readFileSync(path.join(root, '../models/nhanes_v5/registry.json'), 'utf8'))
-  assert.deepEqual(plain(defs.map(row => row.target)), registry.results.filter(row => row.profile === 'basic').map(row => row.target))
+const modelRoot = process.env.NHANES_MODEL_ROOT || path.resolve(root, '../models/nhanes_v5')
+const registryPath = path.join(modelRoot, 'registry.json')
+test('canonical warning targets match all 12 backend targets and only HDL uses the low end', () => {
+  const implementation = fs.readFileSync(path.join(root, '../backend/app/services/nhanes_prediction_service.py'), 'utf8')
+  const source = implementation.match(/^TARGETS = \(([^)]+)\)/m)[1]
+  const targets = Array.from(source.matchAll(/"([^"]+)"/g), match => match[1])
+  assert.equal(targets.length, 12)
+  assert.deepEqual(plain(defs.map(row => row.target)), targets)
   assert.equal(defs.filter(row => row.direction === 'LOW').length, 1)
   assert.equal(defs.find(row => row.direction === 'LOW').target, 'hdl_cholesterol_mg_dl')
+})
+test('the canonical targets match the deployed basic registry when assets are installed', {
+  skip: !process.env.NHANES_MODEL_ROOT && !fs.existsSync(registryPath) && 'Set NHANES_MODEL_ROOT to validate external model assets'
+}, () => {
+  const registry = JSON.parse(fs.readFileSync(registryPath, 'utf8'))
+  assert.deepEqual(plain(defs.map(row => row.target)), registry.results.filter(row => row.profile === 'basic').map(row => row.target))
 })
 test('full-file ranks include row 601, use normalized identifiers, and never mutate saved results', () => {
   const result = fixture(601); const before = plain(result); const output = warning.buildCohortWarning(result)
@@ -66,6 +83,7 @@ test('an exact threshold is compared with unrounded scores, not rendered labels'
 test('mid-rank handles ties and stable source ordering; all constants have score 50, not forced danger', () => {
   const result = fixture(6)
   for (const row of result.records) for (const outcome of row.results) outcome.prediction = 7
+  refreshCounts(result)
   const output = warning.buildCohortWarning(result)
   assert.equal(output.status, 'CLEAR'); assert.equal(output.warning_count, 0); assert.equal(output.percentage, 0)
   for (const row of output.rows) { assert.equal(row.score, 50); assert.equal(row.rank, 3.5); for (const outcome of row.outcomes) { assert.equal(outcome.rank, 3.5); assert.equal(outcome.percentile, 50) } }
@@ -75,6 +93,7 @@ test('mid-rank handles ties and stable source ordering; all constants have score
 test('nonconstant target ties use average rank and never depend on initial tied order', () => {
   const result = fixture(5)
   for (let index = 0; index < 5; index++) for (const outcome of result.records[index].results) outcome.prediction = outcome.target === 'hdl_cholesterol_mg_dl' ? -[1, 3, 3, 5, 5][index] : [1, 3, 3, 5, 5][index]
+  refreshCounts(result)
   const output = warning.buildCohortWarning(result)
   assert.equal(output.rows[3].outcomes[0].rank, 1.5); assert.equal(output.rows[3].outcomes[0].percentile, 87.5)
   assert.equal(output.rows[1].outcomes[0].rank, 3.5); assert.equal(output.rows[1].score, 37.5)
@@ -93,6 +112,7 @@ test('cross-outcome rank permutations preserve mathematical ties and the exact 8
       result.records[index].results[target].prediction = 12 - rank
     }
   }
+  refreshCounts(result)
   const output = warning.buildCohortWarning(result, 80)
   assert.equal(output.rows[0].score, 80); assert.equal(output.rows[1].score, 80)
   assert.equal(output.rows[0].rank, output.rows[1].rank)
@@ -171,6 +191,7 @@ test('corrupted basic structures return insufficient data without crashing rende
 test('threshold 100 does not force top-tail flags when outcomes disagree', () => {
   const result = fixture(10)
   for (let index = 0; index < 10; index++) result.records[index].results[0].prediction = 10 - index
+  refreshCounts(result)
   const output = warning.buildCohortWarning(result, 100)
   assert.equal(output.status, 'CLEAR'); assert.equal(output.warning_count, 0); assert(output.max_score < 100)
 })

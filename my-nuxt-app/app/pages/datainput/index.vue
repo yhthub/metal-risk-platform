@@ -1,27 +1,29 @@
 <template>
-  <div class="system-layout data-input-page" :class="{'single-page': formData.mode === 'single'}">
+  <div class="system-layout data-input-page" :class="{'single-page': formData.mode === 'single', 'analysis-preview': clinicalPreview}">
 
-  <Sidebar default-active="1-1" />
+    <Sidebar default-active="1-1" />
 
     <main class="main-content">
-     <header class="ep-header">
+      <WorkspaceHeader v-if="clinicalPreview" title="数据接入与分析">
+        <template #start>
+          <NuxtLink to="/workbench"><el-icon><ArrowLeft /></el-icon>工作台</NuxtLink>
+        </template>
+        <NuxtLink to="/data-cleaning" class="compact-action" aria-label="数据清洗与格式转换" title="数据清洗与格式转换">
+          <el-icon><DocumentChecked /></el-icon><span>数据清洗与格式转换</span>
+        </NuxtLink>
+      </WorkspaceHeader>
+      <header class="ep-header">
         <div class="nav-wrapper">
           <div class="workspace-heading">
-          <NuxtLink class="back-link" to="/" aria-label="返回系统首页">
-            <el-icon class="back-icon">
-              <ArrowLeft />
-            </el-icon>
-            <span class="back-text">系统首页</span>
-          </NuxtLink>
-            <span class="divider">|</span>
+            <NuxtLink class="back-link" :to="clinicalPreview ? '/workbench' : '/'">
+              <el-icon class="back-icon"><ArrowLeft /></el-icon>
+              <span class="back-text">{{ clinicalPreview ? '工作台' : '系统首页' }}</span>
+            </NuxtLink>
+            <span class="divider">/</span>
             <span class="page-title-top">数据接入与分析</span>
           </div>
-
           <div class="ep-right-zone">
-            <div class="user-profile">
-              <div class="avatar">Dr.</div>
-              <span>职业卫生评估员</span>
-            </div>
+            <NuxtLink class="intake-clean-link" to="/data-cleaning">数据清洗与格式转换 ↗</NuxtLink>
           </div>
         </div>
       </header>
@@ -30,23 +32,57 @@
         <PipelineSteps :current="currentStep" :completed="currentStep > 1 ? currentStep - 1 : 0" />
 
         <div class="input-dashboard">
-          <div v-if="formData.mode === 'single'" class="single-intro">
+          <div class="intake-heading">
             <div>
-              <span class="eyebrow">INDIVIDUAL PROFILE</span>
-              <h1>一份数据，读懂个体暴露画像</h1>
-              <p>录入监测结果，按样本与单位匹配参考；也可用合成示例快速体验。</p>
+              <h1>{{ formData.mode === 'single' ? '单人监测记录' : '群体数据导入' }}</h1>
+              <p v-if="clinicalPreview">{{ formData.mode === 'single' ? '按检测报告录入样本、单位与实测值，生成个人暴露画像。' : '使用公开样本或导入脱敏表格，了解血压分布与金属暴露水平。' }}</p>
+              <p v-else>{{ formData.mode === 'single' ? '按检测报告填写实测值、样本及单位，参考比较与模型估计分别审核。' : '先核对字段和纳入条件，再查看血压分布、暴露水平与数据质量。' }}</p>
             </div>
-            <div class="single-intro-actions">
-              <button type="button" class="btn-demo" @click="fillIndividualDemo"><el-icon><DocumentChecked /></el-icon> 一键填入演示数据</button>
-              <span>填充档案、10项指标及口径，立即生成画像</span>
+            <div class="intake-modes" role="group" aria-label="数据录入模式">
+              <button type="button" :aria-pressed="formData.mode === 'single'" :disabled="isAnalyzing || groupDemoRunning" @click="handleModeChange('single')">
+                <svg v-if="clinicalPreview" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.7" r="4"/><path d="M4.7 20c0-3.7 3.1-6 7.3-6s7.3 2.3 7.3 6"/></svg>单人录入
+              </button>
+              <button type="button" :aria-pressed="formData.mode === 'batch'" :disabled="isAnalyzing || groupDemoRunning" @click="handleModeChange('batch')">
+                <svg v-if="clinicalPreview" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 19.7c0-3.4 2.7-5.6 6.5-5.6s6.5 2.2 6.5 5.6M15 4.6a3.6 3.6 0 0 1 0 6.9m2 2.7c2.8.6 4.5 2.4 4.5 5.4"/></svg>群体导入
+              </button>
             </div>
+          </div>
+          <section v-if="formData.mode === 'batch' && pendingCleaned" class="transfer-confirm" role="status">
+            <div><h3>清洗结果待导入 · {{ formatNumber(pendingCleaned.rows) }} 行</h3>
+              <p>{{ pendingCleaned.synthetic ? '合成示例，仅用于流程演练。' : '已核对系统字段。' }}确认后将提交清洗后的 CSV，生成描述性统计。{{ clinicalPreview && activeSource ? '核对通过后再确认是否替换当前分析。' : '' }}</p></div>
+            <div class="transfer-actions">
+              <button type="button" class="link-control" :disabled="isAnalyzing || groupDemoRunning" @click="dismissCleaned">取消转入</button>
+              <button type="button" class="solid-control" :disabled="isAnalyzing || groupDemoRunning || !!stagedBatch" @click="acceptCleaned">确认导入并分析</button>
+            </div>
+          </section>
+          <div v-if="formData.mode === 'single'" class="intake-example">
+            <svg v-if="clinicalPreview" class="record-art" viewBox="0 0 136 112" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="intake-sheet" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9ddaff"/><stop offset="1" stop-color="#2464ed"/></linearGradient>
+                <linearGradient id="intake-badge" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#edf5ff"/></linearGradient>
+              </defs>
+              <g transform="rotate(-12 65 54)">
+                <rect x="28" y="11" width="73" height="87" rx="15" fill="url(#intake-sheet)"/>
+                <rect x="35" y="16" width="59" height="74" rx="10" stroke="#fff" stroke-opacity=".45"/>
+              </g>
+              <g transform="rotate(7 73 56)">
+                <rect x="40" y="17" width="70" height="85" rx="14" fill="url(#intake-badge)" stroke="white" stroke-width="2"/>
+                <circle cx="63" cy="42" r="11" fill="#dcecff"/>
+                <path d="M77 38h20M77 46h13M54 83h27" stroke="#aeccfa" stroke-width="4" stroke-linecap="round"/>
+                <path d="M52 67h9l5-6 6 13 7-20 6 13h12" stroke="#286af3" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+              </g>
+              <circle cx="101" cy="85" r="16" fill="#2263f0" stroke="white" stroke-width="2"/>
+              <path d="M94 85l5 5 9-10" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div><strong>{{ clinicalPreview ? '用合成示例体验单人分析' : '合成示例' }}</strong><span>含基础档案、10 项指标及测量口径，不涉及真实人员。</span></div>
+            <button type="button" class="solid-control" @click="fillIndividualDemo"><el-icon><DocumentChecked /></el-icon> 载入示例并分析</button>
           </div>
           <div class="panel-card clean-clinical-card" :class="{'single-input-card': formData.mode === 'single'}">
             <div class="card-layout-grid">
               <div class="form-entry-area">
-                <div class="config-row">
+                <div class="config-row" v-if="formData.mode === 'single'">
                   <div class="config-group flex-2">
-                    <label>目标监测工种</label>
+                    <label>作业类别（选填）</label>
                     <div class="radio-cards">
                       <button type="button" class="radio-card" :class="{'selected': formData.job === 'smelting'}" :aria-pressed="formData.job === 'smelting'" @click="formData.job = 'smelting'">冶炼工</button>
                       <button type="button" class="radio-card" :class="{'selected': formData.job === 'mining'}" :aria-pressed="formData.job === 'mining'" @click="formData.job = 'mining'">采矿工</button>
@@ -54,35 +90,30 @@
                       <button type="button" class="radio-card" :class="{'selected': formData.job === 'other'}" :aria-pressed="formData.job === 'other'" @click="formData.job = 'other'">其他</button>
                     </div>
                   </div>
-                  <div class="config-group flex-1">
-                    <label>数据录入模式</label>
-                    <div class="mode-switch">
-                      <button :class="{'active': formData.mode === 'single'}" :disabled="isAnalyzing || groupDemoRunning" @click="handleModeChange('single')">单人录入</button>
-                      <button :class="{'active': formData.mode === 'batch'}" :disabled="isAnalyzing || groupDemoRunning" @click="handleModeChange('batch')">群体导入</button>
-                    </div>
-                  </div>
                 </div>
-
-                <div class="clinical-divider"></div>
-
                 <div class="input-mode-section" v-if="formData.mode === 'single'">
                   <div v-if="demoSource" class="demo-notice" role="status">
                     <el-icon><InfoFilled /></el-icon>
                     <div><strong>{{ demoEdited ? '合成示例 · 已修改' : '合成示例 · 仅供系统演示' }}</strong><span>非真实人员或检测记录，不用于诊断。氡为独立的住宅环境示例，不是工位实测。</span></div>
                   </div>
                   <div class="form-section basic-profile-section">
-                    <div class="section-heading"><h4 class="section-title"><span class="section-number">01</span> 基础个体档案</h4><span class="section-caption">身份信息与接触背景</span></div>
+                    <div class="section-heading"><h4 class="section-title"><span class="section-number">01</span> 基础信息</h4><span class="section-caption">风险分析需年龄、性别与 BMI</span></div>
                     <div class="clinical-input-grid cols-4">
-                      <div class="clinical-input-item"><label class="label" for="individual-code">对象编号</label><div class="input-wrap"><input id="individual-code" type="text" :value="formData.singleData.objectId" readonly aria-description="由系统分配" /></div></div>
-                      <div class="clinical-input-item"><label class="label" for="individual-gender">性别</label><div class="input-wrap select-wrap"><select id="individual-gender" v-model="formData.singleData.gender" @change="individualGenderConfirmed = false"><option value="">请选择</option><option value="male">男</option><option value="female">女</option></select></div><label style="font-size:12px;color:#64748b"><input type="checkbox" v-model="individualGenderConfirmed" :disabled="!formData.singleData.gender" /> 已核对用于模型编码的性别</label></div>
-                      <div class="clinical-input-item"><label class="label" for="individual-age">年龄</label><div class="input-wrap"><input id="individual-age" type="number" min="0" v-model="formData.singleData.age" placeholder="未录入" /><span class="unit">岁</span></div></div>
-                      <div class="clinical-input-item"><label class="label" for="individual-work-years">接触工龄</label><div class="input-wrap"><input id="individual-work-years" type="number" min="0" v-model="formData.singleData.workYears" placeholder="未录入" /><span class="unit">年</span></div></div>
+                      <div class="clinical-input-item"><label class="label" for="individual-code">对象编号</label><div class="input-wrap"><input id="individual-code" type="text" :value="currentPersonCode" readonly aria-description="由系统分配" /></div></div>
+                      <div class="clinical-input-item"><label class="label" for="individual-gender">性别</label><div class="input-wrap select-wrap"><select id="individual-gender" v-model="formData.singleData.gender" @change="individualGenderConfirmed = false"><option value="">请选择</option><option value="male">男</option><option value="female">女</option></select></div><label class="confirm-gender"><input type="checkbox" id="individual-confirm-gender" v-model="individualGenderConfirmed" :disabled="!formData.singleData.gender" /> 已核对用于模型编码的性别</label></div>
+                      <div class="clinical-input-item"><label class="label" for="individual-age">年龄</label><div class="input-wrap"><input id="individual-age" type="number" min="0" step="1" v-model="formData.singleData.age" placeholder="未录入" /><span class="unit">岁</span></div></div>
+                      <div class="clinical-input-item">
+                        <label class="label" for="individual-bmi">体质指数 BMI</label>
+                        <div class="input-wrap"><input type="number" id="individual-bmi" min="0" v-model="formData.singleData.bmi" placeholder="未录入" step="0.1" /><span class="unit">kg/m²</span></div>
+                      </div>
                     </div>
+                    <details class="optional-intake">
+                      <summary>补充接触背景与生活方式 <small>选填 · 不自动转换为模型编码</small></summary>
                     <div class="clinical-input-grid cols-4" style="margin-top: 16px;">
                       <div class="clinical-input-item">
                         <span class="label">学历</span>
                         <div class="input-wrap select-wrap">
-                          <select v-model="formData.singleData.education">
+                          <select aria-label="学历" v-model="formData.singleData.education">
                             <option value="">请选择</option>
                             <option value="primary">小学及以下</option>
                             <option value="middle">初中</option>
@@ -96,7 +127,7 @@
                       <div class="clinical-input-item">
                         <span class="label">婚姻状况</span>
                         <div class="input-wrap select-wrap">
-                          <select v-model="formData.singleData.marital">
+                          <select aria-label="婚姻状况" v-model="formData.singleData.marital">
                             <option value="">请选择</option>
                             <option value="unmarried">未婚</option>
                             <option value="married">已婚</option>
@@ -108,7 +139,7 @@
                       <div class="clinical-input-item">
                         <span class="label">吸烟情况</span>
                         <div class="input-wrap select-wrap">
-                          <select v-model="formData.singleData.smoking">
+                          <select aria-label="吸烟情况" v-model="formData.singleData.smoking">
                             <option value="">请选择</option>
                             <option value="never">从不吸烟</option>
                             <option value="former">已戒烟</option>
@@ -120,7 +151,7 @@
                       <div class="clinical-input-item">
                         <span class="label">饮酒情况</span>
                         <div class="input-wrap select-wrap">
-                          <select v-model="formData.singleData.drinking">
+                          <select aria-label="饮酒情况" v-model="formData.singleData.drinking">
                             <option value="">请选择</option>
                             <option value="never">从不饮酒</option>
                             <option value="occasional">偶尔饮酒</option>
@@ -131,14 +162,11 @@
                       </div>
                     </div>
                     <div class="clinical-input-grid cols-4" style="margin-top: 16px;">
-                      <div class="clinical-input-item">
-                        <span class="label">BMI (体质指数)</span>
-                        <div class="input-wrap"><input type="number" v-model="formData.singleData.bmi" placeholder="0.0" step="0.1" /><span class="unit">kg/m²</span></div>
-                      </div>
+                      <div class="clinical-input-item"><label class="label" for="individual-work-years">接触工龄</label><div class="input-wrap"><input id="individual-work-years" type="number" min="0" v-model="formData.singleData.workYears" placeholder="未录入" /><span class="unit">年</span></div></div>
                       <div class="clinical-input-item">
                         <span class="label">防护装备使用</span>
                         <div class="input-wrap select-wrap">
-                          <select v-model="formData.singleData.ppe">
+                          <select aria-label="防护装备使用" v-model="formData.singleData.ppe">
                             <option value="">请选择</option>
                             <option value="none">无防护</option>
                             <option value="basic">基本防护 (口罩/手套)</option>
@@ -149,18 +177,19 @@
                       </div>
                       <div class="clinical-input-item" style="grid-column: span 2;">
                         <span class="label">既往职业病史</span>
-                        <div class="input-wrap"><input type="text" v-model="formData.singleData.history" placeholder="选填：已确认的职业病史" /></div>
+                        <div class="input-wrap"><input type="text" aria-label="既往职业病史" v-model="formData.singleData.history" placeholder="选填，请勿输入姓名等身份信息" autocomplete="off" /></div>
                       </div>
                     </div>
+                    </details>
                   </div>
 
-                  <div class="form-section measurement-section" v-for="group in individualGroups" :key="group.id">
-                    <div class="section-heading"><h4 class="section-title"><span class="section-number">{{ group.id === 'core' ? '02' : '03' }}</span> {{ group.title }}</h4><span class="section-caption">{{ group.id === 'core' ? '每项独立选择测量口径' : '区分生物样本与环境监测' }}</span></div>
+                  <div class="form-section measurement-section" v-for="group in individualGroups" :key="group.id" :class="group.id">
+                    <div class="section-heading"><h4 class="section-title"><span class="section-number">{{ group.id === 'core' ? '02' : '03' }}</span> {{ group.title }}</h4><span class="section-caption">{{ group.id === 'core' ? '风险分析仅接受全血铅、镉及总汞' : '区分生物样本与环境监测' }}</span></div>
                     <div class="clinical-input-grid measurement-grid">
                       <div class="clinical-input-item measurement-card" v-for="field in group.fields" :key="field.key">
                         <div class="measurement-heading"><span class="label">{{ field.label }}</span><span class="measurement-state" :class="{'is-comparable': measurementRow(field.key)?.ratio !== null}">{{ measurementRow(field.key)?.inputState === 'missing' ? '待录入' : measurementRow(field.key)?.inputState === 'invalid' ? '需修正' : measurementRow(field.key)?.ratio !== null ? '可参考比较' : '仅展示实测值' }}</span></div>
                         <div class="input-wrap" :class="{'is-error': individualProfile.rows.find(row => row.key === field.key)?.inputState === 'invalid'}">
-                          <input type="number" min="0" step="any" v-model="formData.singleData[field.key]" placeholder="未录入" :aria-label="field.label + '实测值'" @input="handleMeasurementInput(field.key)" />
+                          <input :id="'individual-' + field.key" type="number" min="0" step="any" inputmode="decimal" v-model="formData.singleData[field.key]" placeholder="未录入" :aria-label="field.label + '实测值'" @input="handleMeasurementInput(field.key)" />
                         </div>
                         <div class="measurement-metadata">
                           <label class="metadata-field"><span>样本类型</span>
@@ -197,15 +226,15 @@
                   <div class="single-form-footer"><span><el-icon><Upload /></el-icon> LIS接口尚未接入 · 当前支持手动录入</span><button type="button" class="btn-clear" @click="clearIndividualInput">清空单人数据</button></div>
                 </div>
 
-                <div class="input-mode-section" v-if="formData.mode === 'batch'">
+                <div class="input-mode-section batch-entry" v-if="formData.mode === 'batch'">
                   <div class="outcome-config-panel">
                     <div class="outcome-selector">
-                      <span class="config-label">预测结局</span>
+                      <span class="config-label">分析指标</span>
                       <el-select
                         v-model="selectedOutcomeId"
-                        placeholder="请选择预测结局"
+                        placeholder="请选择分析指标"
                         size="large"
-                        :disabled="isAnalyzing || groupDemoRunning"
+                        :disabled="isAnalyzing || groupDemoRunning || !!stagedBatch"
                         @change="handleOutcomeChange"
                       >
                         <el-option
@@ -235,10 +264,38 @@
 
                   <section class="group-demo-panel" aria-label="NHANES公开数据一键体验">
                     <div class="group-demo-heading">
-                      <img class="intake-art" :src="intakeIllustration" data-platform-art="data-intake" width="150" height="100" alt="" decoding="async">
-                      <div><span class="group-demo-eyebrow">PUBLIC DATA · NHANES 2017–2018</span><h4>无需准备文件，体验真实公开数据</h4><p>{{ groupDemoInfo ? `${formatNumber(groupDemoInfo.rows)} 条真实成人记录 · 23 个规范字段 · 完整病例固定子集` : groupDemoLoading ? '正在核对服务器公开样本与来源说明…' : '公开样本尚未就绪，请检查后端服务。' }}</p></div><button type="button" class="btn-group-demo" :disabled="isAnalyzing || groupDemoRunning || !groupDemoInfo" @click="fillGroupDemo"><el-icon><DocumentChecked /></el-icon>{{ groupDemoRunning ? '正在载入并真实分析…' : '一键体验 NHANES 公开数据' }}</button></div>
-                    <p class="group-demo-boundary">不是模拟数据，也不是职业人群；仅用于体验未加权描述性统计与数据流程，不用于总体风险推断或诊断。</p>
-                    <details v-if="groupDemoInfo" class="group-demo-details"><summary>查看公开来源与筛选局限</summary><p>从 {{ formatNumber(groupDemoInfo.eligible_records) }} 条符合演示完整性条件的公开记录中，按 SEQN 升序固定选取 {{ formatNumber(groupDemoInfo.rows) }} 条；保留原转存值，未新增本地插补或缩尾，发布值可能含官方检测限替代。</p><ul><li v-for="(note, index) in groupDemoInfo.limitations" :key="index">{{ note }}</li></ul><div class="group-demo-sources"><a v-for="source in groupDemoInfo.source_links" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.label }} ↗</a></div></details>
+                      <svg v-if="clinicalPreview" class="record-art" viewBox="0 0 144 124" fill="none" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="intake-depth" x1="0" y1="0" x2=".95" y2=".9"><stop stop-color="#91d9ff"/><stop offset=".45" stop-color="#569afa"/><stop offset="1" stop-color="#2252e7"/></linearGradient>
+                          <linearGradient id="intake-glass" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#cfe6ff" stop-opacity=".82"/></linearGradient>
+                          <path id="intake-plane" d="M14 43Q7 39 15 35L63 11Q71 7 80 11l49 24q8 4 0 8L80 68q-9 4-17 0Z"/>
+                        </defs>
+                        <use href="#intake-plane" y="44" fill="url(#intake-depth)"/>
+                        <use href="#intake-plane" y="23" fill="#73c0ff" fill-opacity=".72" stroke="#d9f1ff" stroke-width="1.8"/>
+                        <use href="#intake-plane" y="3" fill="url(#intake-glass)" stroke="white" stroke-width="2"/>
+                        <g transform="matrix(1 -.49 1 .49 39 42)" fill="#316deb">
+                          <rect width="11" height="11" rx="2.8"/><rect x="15" width="11" height="11" rx="2.8"/><rect x="30" width="11" height="11" rx="2.8"/>
+                          <rect y="15" width="11" height="11" rx="2.8" opacity=".32"/><rect x="15" y="15" width="11" height="11" rx="2.8" opacity=".48"/><rect x="30" y="15" width="11" height="11" rx="2.8" opacity=".7"/>
+                        </g>
+                      </svg>
+                      <img v-else class="intake-art" :src="intakeIllustration" data-platform-art="data-intake" width="150" height="100" alt="" decoding="async">
+                      <div><span class="group-demo-eyebrow">公开样本 · NHANES 2017–2018</span>
+                        <h4>{{ clinicalPreview ? '用公开样本开始分析' : '选择体验范围' }}</h4>
+                        <p v-if="clinicalPreview">样本未加权，不代表职业人群或总体。</p>
+                        <p v-else>两组样本均为公开调查记录，未加权，不代表职业人群或总体。切换样本前会提示确认。</p>
+                      </div>
+                    </div>
+                    <div class="sample-options">
+                      <button type="button" :disabled="isAnalyzing || groupDemoRunning || !!stagedBatch" @click="loadFullSample">
+                        <strong>完整流程 · 20 人 <span aria-hidden="true">→</span></strong>
+                        <span>{{ fullSampleLoading ? '正在校验样本与字段…' : clinicalPreview ? '含 BMI，可继续至方案推荐' : '含 BMI，可继续风险分析与方案推荐' }}</span>
+                      </button>
+                      <button type="button" :disabled="isAnalyzing || groupDemoRunning || !!stagedBatch || !groupDemoInfo" @click="fillGroupDemo">
+                        <strong>描述性统计 · {{ groupDemoInfo ? formatNumber(groupDemoInfo.rows) + ' 人' : '公开样本' }} <span aria-hidden="true">→</span></strong>
+                        <span>{{ !groupDemoInfo ? (groupDemoLoading ? '核对中…' : '样本暂不可用') : groupDemoRunning && !fullSampleLoading ? '正在生成统计…' : clinicalPreview ? '不含 BMI，仅查看数据分布' : '23 个字段，不含 BMI，仅供数据分析' }}</span>
+                      </button>
+                    </div>
+                    <details v-if="groupDemoInfo" class="group-demo-details"><summary>查看 300 人样本来源与筛选局限</summary><p>从 {{ formatNumber(groupDemoInfo.eligible_records) }} 条符合演示完整性条件的公开记录中，按 SEQN 升序固定选取 {{ formatNumber(groupDemoInfo.rows) }} 条；保留原转存值，未新增本地插补或缩尾，发布值可能含官方检测限替代。</p><ul><li v-for="(note, index) in groupDemoInfo.limitations" :key="index">{{ note }}</li></ul><div class="group-demo-sources"><a v-for="source in groupDemoInfo.source_links" :key="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.label }} ↗</a></div></details>
                     <p v-if="groupDemoError" class="group-demo-error" role="alert">{{ groupDemoError }} <button v-if="!groupDemoInfo" type="button" :disabled="groupDemoLoading || isAnalyzing" @click="loadGroupDemo">重新核对公开样本</button></p>
                   </section>
                   <section class="batch-format-guide" aria-label="群体数据格式说明">
@@ -247,6 +304,7 @@
                       <button type="button" class="format-template-button" :disabled="!batchFormatSchema || batchFormatLoading" @click="downloadBatchTemplate">下载空白列名模板</button>
                     </div>
                     <ul>
+                      <li>若需继续风险分析，SEQN 须为唯一的正整数编号，并保留 BMI 列 <code>BMX_J__BMXBMI</code>（kg/m²）。空白模板已包含该列。</li>
                       <li>保留人员标识 SEQN、3 次收缩压与 3 次舒张压列头、5 项血液暴露及 8 项混杂因素。列名须与模板一致，缺失值留空。</li>
                       <li>血压单位 mmHg；血铅 μg/dL，其余 4 项血液暴露 μg/L。年龄单位为岁；分类变量采用原 NHANES 编码，不把“男 / 女”等文本直接当编码。</li>
                       <li>入组分析限定成人，收缩压与舒张压各至少 2 次有效读数。列头齐全不代表每行均可入组；可选调查设计列可保留。</li>
@@ -266,7 +324,12 @@
                       <span>前往数据清洗与格式转换</span><span aria-hidden="true">→</span>
                     </NuxtLink>
                   </section>
-                  <div v-if="batchImportError" class="batch-import-error" role="alert"><strong>本次文件未完成导入</strong><p>{{ batchImportError }}</p><NuxtLink to="/data-cleaning">先整理原始文件，再返回群体导入</NuxtLink></div>
+                  <div v-if="batchImportError" class="batch-import-error" role="alert">
+                    <strong>{{ clinicalPreview ? '新文件未采用' : '本次文件未完成导入' }}</strong>
+                    <p>{{ batchImportError }}</p>
+                    <p v-if="clinicalPreview">{{ activeSource ? '已保留' + activeSource + '。' : '当前尚无已导入的群体数据。' }}</p>
+                    <NuxtLink to="/data-cleaning">前往数据清洗与格式转换</NuxtLink>
+                  </div>
 
                   <input
                     ref="fileInputRef"
@@ -278,32 +341,57 @@
                   />
                   <div
                     class="upload-dragger"
-                    :class="{'has-file': hasFile}"
+                    :class="{'has-file': hasFile && !stagedBatch, 'pending-file': !!stagedBatch}"
                     @dragover.prevent
                     @drop.prevent="handleFileDrop"
                   >
-                    <el-icon class="upload-icon"><DocumentAdd /></el-icon>
-                    <div v-if="!hasFile">
-                      <div class="upload-text">拖拽群体监测数据至此 (支持 .csv / .xlsx)</div>
-                      <div class="upload-hint">系统将按照“{{ selectedOutcome?.name || '所选结局' }}”自动校验结局、暴露与混杂因素字段</div>
+                    <svg v-if="clinicalPreview" class="file-art" viewBox="0 0 92 74" fill="none" aria-hidden="true">
+                      <path d="M10 24a7 7 0 0 1 7-7h17l8 7h33a7 7 0 0 1 7 7v26a7 7 0 0 1-7 7H17a7 7 0 0 1-7-7Z" fill="#6f9bff"/>
+                      <rect x="22" y="9" width="48" height="46" rx="7" transform="rotate(-7 46 32)" fill="#d8e7ff" stroke="#b7d1fd"/>
+                      <rect x="27" y="10" width="45" height="43" rx="6" transform="rotate(6 49 31)" fill="white" stroke="#d0dffe"/>
+                      <path d="M35 20l27 3m-28 3 17 2" stroke="#bbd3fa" stroke-width="3" stroke-linecap="round"/>
+                      <path d="M6 37a5 5 0 0 1 5-6h70a5 5 0 0 1 5 6l-5 22a8 8 0 0 1-8 6H19a8 8 0 0 1-8-6Z" fill="#d5e8ff" fill-opacity=".93" stroke="#aacdfb"/>
+                      <path d="M46 56V40m-7 7 7-7 7 7" stroke="#2765ee" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <el-icon v-else class="upload-icon"><DocumentAdd /></el-icon>
+                    <div v-if="stagedBatch" class="pending-batch" role="status">
+                      <div class="upload-text">{{ stagedBatch.synthetic ? '合成示例' : stagedBatch.file.name }} · {{ formatFileSize(stagedBatch.file.size) }}</div>
+                      <p class="upload-hint">{{ isAnalyzing ? '正在核对新文件…' : '文件待核对。' }}{{ activeSource ? '当前保留' + activeSource + '，通过核对后再确认替换。' : '提交后校验数据并生成分析。' }}</p>
+                      <button type="button" class="btn-upload" :disabled="isAnalyzing" @click="runAnalysis">{{ activeSource ? '核对新文件' : '提交分析' }}</button>
+                      <button type="button" class="link-control" :disabled="isAnalyzing" @click="cancelBatch">取消选择</button>
+                    </div>
+                    <div v-else-if="!hasFile">
+                      <div class="upload-text">{{ clinicalPreview ? '拖放群体监测表到这里' : '上传群体监测表 · CSV / XLSX' }}</div>
+                      <div class="upload-hint">{{ clinicalPreview ? 'CSV 或 XLSX，最大 25 MB。请使用仅保留编号的脱敏数据。' : '仅限脱敏数据，保留对象编号。支持拖放，单个文件不超过 25 MB。' }}</div>
                       <button class="btn-upload" type="button" :disabled="isAnalyzing || groupDemoRunning" @click="openFilePicker">选择本地文件</button>
                     </div>
                     <div v-else class="file-success">
-                      <div class="upload-text"><el-icon style="vertical-align: middle; margin-right: 6px;"><DocumentChecked/></el-icon> {{ groupDemoSource ? groupDemoSource.sample_filename : selectedFile?.name }}</div>
+                      <div class="upload-text"><el-icon style="vertical-align: middle; margin-right: 6px;"><DocumentChecked/></el-icon> {{ groupDemoSource ? '公开样本 · ' + groupDemoSource.rows + ' 人' : isCleanedDemo ? '全流程合成样本' : selectedFile?.name }}</div>
                       <div v-if="groupDemoSource" class="group-demo-active">真实公开子样本 · NHANES {{ groupDemoSource.cycle }} · 非职业人群</div>
                       <div class="upload-hint success-text" v-if="uploadResult">
                         成功解析 {{ formatNumber(uploadResult.total_records) }} 条原始记录，成人有效分析队列 {{ formatNumber(uploadResult.analysis_records) }} 人。
                       </div>
                       <div class="upload-hint success-text" v-else>
-                        文件大小 {{ formatFileSize(selectedFile?.size || 0) }}，等待启动真实数据分析。
+                        文件大小 {{ formatFileSize(selectedFile?.size || 0) }}，等待提交分析。
                       </div>
-                      <button class="btn-upload btn-reupload" type="button" :disabled="isAnalyzing || groupDemoRunning" @click="resetSelectedFile">重新上传</button>
+                      <button class="btn-upload btn-reupload" type="button" :disabled="isAnalyzing || groupDemoRunning" @click="resetSelectedFile">{{ clinicalPreview ? '更换文件' : '重新上传' }}</button>
                     </div>
                   </div>
                 </div>
               </div>
 
               <div class="reference-sidebar">
+                <div v-if="formData.mode === 'single'" class="intake-checklist">
+                  <h4>风险分析输入核对 <small v-if="clinicalPreview">{{ inputChecks.filter(item => item.ready).length }} / {{ inputChecks.length }}</small></h4>
+                  <ul><li v-for="check in inputChecks" :key="check.label" :class="{ valid: check.ready }">
+                    <button v-if="clinicalPreview" type="button" class="check-jump" :aria-label="'定位到' + check.label + (check.ready ? '，已核对' : '，待核对')" @click="focusIntakeField(check.key)">
+                      <span>{{ check.label }}</span>
+                      <b>{{ check.ready ? '已核对' : '待核对' }}<svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"><path d="m6 4 4 4-4 4"/></svg></b>
+                    </button>
+                    <template v-else><span>{{ check.label }}</span><b>{{ check.ready ? '已核对' : '待核对' }}</b></template>
+                  </li></ul>
+                  <p>可先查看实测画像，缺项须在模型估计前补齐。</p>
+                </div>
                 <div class="ref-card" v-if="formData.mode === 'single'">
                   <h4><el-icon><InfoFilled /></el-icon> 对应情境参考比较</h4>
                   <p class="ref-desc">只匹配当前样本与单位。各来源含义不同，不是统一安全线、诊断或健康评分。</p>
@@ -322,27 +410,33 @@
                 </div>
                 <div class="ref-card" v-else>
                   <h4><el-icon><InfoFilled /></el-icon> 群体导入检查</h4>
-                  <p class="ref-desc">此处检查表格与分析条件，不使用单人页面的情境参考值作为群体安全线。</p>
+                  <p class="ref-desc">下列条件用于描述性统计。模型估计将按全文件另行核对输入。</p>
                   <ul class="ref-list">
                     <li><span class="metal">必需字段</span><span>{{ batchFormatSchema?.required_columns.length ?? '待载入' }}</span></li>
                     <li><span class="metal">血压列头</span><span>收缩压 3列 + 舒张压 3列</span></li>
                     <li><span class="metal">年龄条件</span><span>≥ 18岁</span></li>
                     <li><span class="metal">有效血压读数</span><span>每类至少 2次</span></li>
+                    <li><span class="metal">风险分析附加项</span><span>BMI（kg/m²）</span></li>
                     <li><span class="metal">缺失数值</span><span>留空，不填零</span></li>
                   </ul>
                 </div>
                 
                 <div class="action-card">
-                  <h4>{{ formData.mode === 'single' ? '当前录入概览' : '生成群体特征分析' }}</h4>
+                  <h4>{{ formData.mode === 'single' ? '当前录入概览' : '数据分析' }}</h4>
                   <template v-if="formData.mode === 'single'">
-                    <div class="input-progress"><strong>{{ individualProfile.counts.valid }}<small> / 10项</small></strong><span>有效录入</span><div class="input-progress-track"><i :style="{width: `${individualProfile.counts.valid * 10}%`}"></i></div></div>
+                    <div class="input-progress">
+                      <svg v-if="clinicalPreview" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="22" fill="none" stroke="#e8eef8" stroke-width="7"/>
+                        <circle cx="28" cy="28" r="22" fill="none" stroke="#215fed" stroke-width="7" pathLength="10" :stroke-dasharray="`${individualProfile.counts.valid} 10`" transform="rotate(-90 28 28)" :stroke-linecap="individualProfile.counts.valid ? 'round' : 'butt'"/>
+                      </svg>
+                      <strong>{{ individualProfile.counts.valid }}<small> / 10项</small></strong><span>有效录入</span><div v-if="!clinicalPreview" class="input-progress-track"><i :style="{width: `${individualProfile.counts.valid * 10}%`}"></i></div>
+                    </div>
                     <div class="input-summary"><span>可参考比较 <b>{{ individualProfile.counts.comparable }}项</b></span><span>待补 / 修正 <b>{{ individualProfile.counts.missing + individualProfile.counts.invalid }}项</b></span></div>
                     <p v-if="demoSource" class="demo-summary">{{ demoEdited ? '合成示例（已修改）' : '合成示例 · 演示数据' }}</p>
                     <p>在浏览器内生成可视化，不运行医疗预测模型。</p>
                   </template>
                   <p v-else>校验列名与有效队列条件，基于上传数据生成描述性统计与可视化；此步骤不运行医疗预测模型。</p>
-                  <button class="btn-analyze" :class="{'is-loading': isAnalyzing}" :disabled="isAnalyzing || groupDemoRunning" @click="runAnalysis">
-                    <span v-if="!isAnalyzing">{{ formData.mode === 'single' ? '生成单人可视化画像' : '启动特征可视化分析' }} ➔</span>
+                  <button class="btn-analyze" :class="{'is-loading': isAnalyzing}" :disabled="isAnalyzing || groupDemoRunning || (formData.mode === 'batch' && !hasFile)" @click="runAnalysis">
+                    <span v-if="!isAnalyzing">{{ formData.mode === 'single' ? '生成单人可视化画像' : stagedBatch && activeSource ? '核对新文件' : '生成群体分析' }} →</span>
                     <span v-else>数据提取与处理中...</span>
                   </button>
                 </div>
@@ -353,6 +447,19 @@
 
         <div class="visualization-dashboard" v-if="showDashboard">
           
+          <section aria-label="分析结果及下一步" class="analysis-handoff" :class="{ incomplete: batchWithoutBmi }">
+            <div>
+              <h2>{{ formData.mode === 'single' ? '单人数据分析' : '群体数据分析' }}</h2>
+              <span v-if="clinicalPreview" class="current-source">{{ formData.mode === 'single' ? '对象编号　' + currentPersonCode : '批次编号　' + uploadResult?.file_id }}</span>
+              <p v-if="stagedBatch">下方仍为原批次的图表。请完成新文件核对或取消选择，再进入风险分析。</p>
+              <p v-else-if="batchWithoutBmi">此表未包含 BMI，无法直接用于风险分析。可返回补充字段，或切换到独立的 20 人公开样本。</p>
+              <p v-else-if="formData.mode === 'batch'">{{ isCleanedDemo ? '合成示例 · ' : '' }}描述性分析纳入 {{ formatNumber(uploadResult?.analysis_records) }} 人。风险分析将对原文件 {{ formatNumber(uploadResult?.total_records) }} 行另行核对。</p>
+              <p v-else>{{ inputChecks.every(check => check.ready) ? '关键输入已核对，进入风险分析后确认估计范围。' : '可查看已录入指标，进入风险分析后须补齐并核对关键输入。' }}</p>
+            </div>
+            <button type="button" class="solid-control" :disabled="groupDemoRunning || isAnalyzing || !!stagedBatch" @click="batchWithoutBmi ? loadFullSample() : goToRiskWarning()">
+              {{ batchWithoutBmi ? '切换至 20 人公开样本' : '进入风险分析' }} →
+            </button>
+          </section>
           <!-- 群体模式大屏 -->
           <div v-if="formData.mode === 'batch'" ref="groupDashboardRef" class="batch-dashboard-container animate-on-scroll is-visible">
             <div v-if="groupDemoSource" class="group-demo-dashboard-source"><strong>公开数据体验 · NHANES {{ groupDemoSource.cycle }} / {{ formatNumber(groupDemoSource.rows) }} 人固定子集</strong><span>BPXO 为振荡式血压方法比较研究；图表为未加权描述性统计，不代表职业人群或美国总体。图中血压组别按当前平均读数划分，不是临床诊断。</span></div>
@@ -361,8 +468,19 @@
               <div class="kpi-card total"><el-icon class="kpi-icon"><Avatar /></el-icon><div class="kpi-info"><span>成人有效分析队列</span><strong>{{ formatNumber(analysisData?.kpis.analysis_records) }}<small> / {{ formatNumber(analysisData?.kpis.total_records) }} 人</small></strong></div></div>
               <div class="kpi-card male"><el-icon class="kpi-icon"><Male /></el-icon><div class="kpi-info"><span>男性占比</span><strong>{{ formatNumber(analysisData?.kpis.male_count) }}<small> 人 ({{ analysisData?.kpis.male_ratio }}%)</small></strong></div></div>
               <div class="kpi-card female"><el-icon class="kpi-icon"><Female /></el-icon><div class="kpi-info"><span>女性占比</span><strong>{{ formatNumber(analysisData?.kpis.female_count) }}<small> 人 ({{ analysisData?.kpis.female_ratio }}%)</small></strong></div></div>
-              <div class="kpi-card ready"><el-icon class="kpi-icon"><CircleCheckFilled /></el-icon><div class="kpi-info"><span>平均收缩压 / 舒张压</span><strong>{{ analysisData?.kpis.mean_sbp }} / {{ analysisData?.kpis.mean_dbp }}<small> mmHg</small></strong></div></div>
+              <div class="kpi-card ready"><el-icon class="kpi-icon"><CircleCheckFilled /></el-icon><div class="kpi-info"><span>{{ clinicalPreview ? '实测均值 · 收缩压 / 舒张压' : '平均收缩压 / 舒张压' }}</span><strong v-if="clinicalPreview && !analysisData?.kpis.analysis_records">暂无有效均值</strong><strong v-else>{{ analysisData?.kpis.mean_sbp }} / {{ analysisData?.kpis.mean_dbp }}<small> mmHg</small></strong></div></div>
             </div>
+
+            <section v-if="clinicalPreview" class="batch-review" aria-label="本批次血压原始记录核对">
+              <div class="review-batch"><span>未纳入血压均值统计</span><strong>{{ reviewCount(uploadResult?.excluded_records) }}</strong><p>含未满 18 岁、年龄未知或读数不足者。</p></div>
+              <div><span>均值复核</span><strong>{{ reviewCount(analysisData?.kpis.hypertension_count) }}</strong>
+                <p>纳入统计的成人，平均收缩压 ≥140 或平均舒张压 ≥90 mmHg。</p>
+              </div>
+              <div :class="{ 'review-priority': analysisData?.kpis.severe_count > 0 }"><span>单次复核</span><strong>{{ reviewCount(analysisData?.kpis.severe_count) }}</strong>
+                <p>成人至少一次收缩压 ≥180 或舒张压 ≥110 mmHg，含有效读数不足两次者，按编号去重。</p>
+              </div>
+              <p class="review-note">两组人员可能重叠，请分别核对原始记录。此处不作诊断或转诊判断。</p>
+            </section>
 
             <details v-if="groupDemoSource && analysisData?.metadata.warnings?.length" class="analysis-notes-details">
               <summary>查看处理说明、PCA 缺失处理与公开数据局限（{{ analysisData.metadata.warnings.length }} 项）</summary>
@@ -484,13 +602,13 @@
 
           <!-- 单人模式科研图表 -->
           <div v-else ref="singleDashboardRef" class="single-dashboard-container animate-on-scroll is-visible">
-            <div class="single-results-heading"><div><span class="eyebrow">VISUAL INSIGHTS</span><h2>单人数据可视化画像</h2><p>修改输入后图表实时更新 · {{ individualProfile.counts.valid }}项有效录入 / {{ individualProfile.counts.comparable }}项可比较</p></div><span v-if="demoSource" class="demo-badge">{{ demoEdited ? '合成示例 · 已修改' : '合成示例 · 非真实数据' }}</span></div>
+            <div class="single-results-heading"><div><span class="eyebrow">测量概览</span><h2>单人数据可视化画像</h2><p>修改输入后图表实时更新 · {{ individualProfile.counts.valid }}项有效录入 / {{ individualProfile.counts.comparable }}项可比较</p></div><span v-if="demoSource" class="demo-badge">{{ demoEdited ? '合成示例 · 已修改' : '合成示例 · 非真实数据' }}</span></div>
             <div class="b-chart-card mb-6" style="padding-bottom: 0;">
               <div class="b-c-header">
                 <h4>个体多维暴露全景画像 (Relative Exposure Index)</h4>
                 <span class="sub-title">仅对样本、单位及情境匹配的指标计算实测值／该参考值。100%表示参考值，不表示安全或诊断。</span>
               </div>
-              <div class="data-chart-scroll" tabindex="0" aria-label="数据图表，可横向滚动"><div id="singleChartMaster" style="width: 100%; height: 350px;"></div></div>
+              <div class="data-chart-scroll" tabindex="0" aria-label="数据图表，可横向滚动"><div id="singleChartMaster" class="single-master-chart"></div></div>
             </div>
 
             <div class="batch-charts-grid" style="margin-top: 24px;">
@@ -552,8 +670,8 @@
               <template v-if="formData.mode === 'single'">单次实测画像已生成，{{ individualProfile.counts.comparable }} 项可比较；未计算趋势、相关性、医学风险或因果效应。</template>
               <template v-else>已生成群体描述性统计。真实指标估计另需年龄、性别、BMI及三种全血金属；缺失必需字段会提示，不自动补值。</template>
             </div>
-            <button class="btn-next-step" @click="goToRiskWarning">
-              携带当前数据进入风险分析 ➔
+            <button class="btn-next-step" :disabled="isAnalyzing || groupDemoRunning || !!stagedBatch" @click="batchWithoutBmi ? loadFullSample() : goToRiskWarning()">
+              {{ batchWithoutBmi ? '切换至 20 人公开样本' : '携带当前数据进入风险分析' }} →
             </button>
           </div>
         </div>
@@ -572,7 +690,7 @@ import { renderBatchAnalysisCharts } from '~/composables/useBatchAnalysisCharts'
 import { buildIndividualProfile, parseMeasurement } from '~/utils/individualProfile'
 import { MEASUREMENTS, SAMPLE_OPTIONS, UNIT_OPTIONS, REFERENCE_RETRIEVED_AT, createIndividualMetadata } from '~/utils/individualReferences'
 import { createIndividualDemo } from '~/utils/individualDemo'
-import { createParticipantCode } from '~/utils/riskPrediction'
+import { createParticipantCode, createPredictionDraft, measurementErrors, METAL_FIELDS } from '~/utils/riskPrediction'
 import { 
   Coin, DataLine, TrendCharts, Share, DocumentChecked, Upload, DocumentAdd,
   CircleCheckFilled, InfoFilled, ArrowLeft, Male, Female, Avatar
@@ -581,8 +699,12 @@ import * as echarts from 'echarts'
 
 useHead({ title: `数据接入与分析 · ${PRODUCT_SHORT_NAME}` })
 const router = useRouter()
+const route = useRoute()
+const clinicalPreview = String(useRuntimeConfig().public.clinicalPreview) === 'true'
+const cleanedHandoff = useState('risk-cleaned-handoff', () => null)
+const pendingCleaned = computed(() => route.query.from === 'cleaning' ? cleanedHandoff.value : null)
 const currentStep = ref(1)
-const { getOutcomeConfigs, uploadBatchData, getDatasetAnalysis, getCleaningSchema, getGroupDemo, importGroupDemo } = useApi()
+const { getOutcomeConfigs, uploadBatchData, getDatasetAnalysis, getCleaningSchema, getGroupDemo, importGroupDemo: importDescriptiveSample, importPredictionBatchDemo } = useApi()
 
 const createEmptySingleData = (objectId = createParticipantCode()) => ({
     objectId, gender: '', age: null, workYears: null,
@@ -590,24 +712,31 @@ const createEmptySingleData = (objectId = createParticipantCode()) => ({
     education: '', marital: '', smoking: '', drinking: '', bmi: null, ppe: '', history: ''
 })
 const formData = ref({
-  job: 'smelting', mode: 'batch', singleData: createEmptySingleData()
+  job: '', mode: route.query.mode === 'individual' ? 'single' : 'batch', singleData: createEmptySingleData()
 })
 
 const individualMetadata = ref(createIndividualMetadata())
 const individualGenderConfirmed = ref(false)
 const predictionState = usePredictionState()
+const dataAnalysisRevision = useState('risk:data-analysis-revision', () => null)
 const individualProfile = computed(() => buildIndividualProfile(formData.value.singleData, individualMetadata.value))
 const applicableReferenceRows = computed(() => individualProfile.value.rows.filter(row => row.reference && row.metadata.confirmed !== false))
 const measurementRow = (key) => individualProfile.value.rows.find(row => row.key === key)
 const singleDashboardRef = ref(null)
 const demoSource = ref(false)
+const editedSampleCode = ref('')
 const demoSnapshot = ref('')
 const individualSnapshot = () => JSON.stringify({ job: formData.value.job, singleData: formData.value.singleData, metadata: individualMetadata.value, genderConfirmed: individualGenderConfirmed.value })
-watch(individualSnapshot, () => { predictionState.markIntakeChanged(formData.value.mode === 'batch' ? 'batch' : 'individual') }, { flush: 'sync' })
+watch(individualSnapshot, () => {
+  // Editing a separate single-person worksheet does not replace a completed batch.
+  if (clinicalPreview && predictionState.analysisMode.value === 'batch') return
+  predictionState.markIntakeChanged(formData.value.mode === 'batch' ? 'batch' : 'individual')
+}, { flush: 'sync' })
 const demoEdited = computed(() => demoSource.value && individualSnapshot() !== demoSnapshot.value)
+const currentPersonCode = computed(() => demoEdited.value ? editedSampleCode.value : formData.value.singleData.objectId)
 const hasIndividualInput = computed(() => {
   const empty = createEmptySingleData(formData.value.singleData.objectId)
-  return individualGenderConfirmed.value || Object.entries(formData.value.singleData).some(([key, value]) => value !== empty[key]) ||
+  return !!formData.value.job || individualGenderConfirmed.value || Object.entries(formData.value.singleData).some(([key, value]) => value !== empty[key]) ||
     JSON.stringify(individualMetadata.value) !== JSON.stringify(createIndividualMetadata())
 })
 const confirmInputReplacement = async (action) => {
@@ -630,6 +759,7 @@ const fillIndividualDemo = async () => {
   formData.value.singleData = demo.singleData
   individualMetadata.value = demo.metadata
   individualGenderConfirmed.value = true // Explicit synthetic fixture, not a default for real records.
+  editedSampleCode.value = createParticipantCode().replace(/^P-/, 'DEMO-')
   demoSnapshot.value = individualSnapshot()
   demoSource.value = true
   await runAnalysis()
@@ -639,16 +769,18 @@ const clearIndividualInput = async () => {
   if (!await confirmInputReplacement('清空')) return
   disposeSingleCharts()
   formData.value.singleData = createEmptySingleData()
+  formData.value.job = ''
   individualMetadata.value = createIndividualMetadata()
   individualGenderConfirmed.value = false
+  editedSampleCode.value = ''
   demoSource.value = false
   demoSnapshot.value = ''
   showDashboard.value = false
   currentStep.value = 1
 }
 const individualGroups = [
-  { id: 'core', title: '元素实测指标 (8种)', fields: MEASUREMENTS.slice(0, 8) },
-  { id: 'companion', title: '伴生元素与环境指标', fields: MEASUREMENTS.slice(8) }
+  { id: 'core', title: '模型相关指标', fields: MEASUREMENTS.filter(item => ['pb', 'cd', 'hg'].includes(item.key)) },
+  { id: 'companion', title: '其他元素与环境指标（选填）', fields: MEASUREMENTS.filter(item => !['pb', 'cd', 'hg'].includes(item.key)) }
 ]
 const sampleLabel = (sample) => SAMPLE_OPTIONS.find(item => item.value === sample)?.label || '样本未指定'
 const rawMeasurement = (row) => row.raw === null || row.raw === undefined || row.raw === '' ? '未录入' : String(row.raw)
@@ -713,7 +845,10 @@ const loadBatchFormat = async () => {
 const downloadBatchTemplate = () => {
   if (!batchFormatSchema.value) return
   // Column headers only: no invented patients, measurements or categorical codes.
-  const columns = batchFormatSchema.value.required_columns
+  const columns = batchFormatSchema.value.required_columns.slice()
+  if (!columns.includes('BMX_J__BMXBMI') && batchFormatSchema.value.fields?.some(field => field.column === 'BMX_J__BMXBMI')) {
+    columns.push('BMX_J__BMXBMI')
+  }
   const csv = '\uFEFF' + columns.map(column => '"' + String(column).replace(/"/g, '""') + '"').join(',') + '\r\n'
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
@@ -728,13 +863,67 @@ const downloadBatchTemplate = () => {
 watch(selectedOutcomeId, loadBatchFormat)
 const fileInputRef = ref(null)
 const selectedFile = ref(null)
-const hasFile = computed(() => Boolean(selectedFile.value || groupDemoSource.value))
+// The candidate never owns the visible charts or the risk handoff until both responses match.
+const stagedBatch = ref(null)
+const hasFile = computed(() => Boolean(stagedBatch.value || selectedFile.value || groupDemoSource.value))
 const uploadResult = ref(null)
 const analysisData = ref(null)
 const isAnalyzing = ref(false)
 const showDashboard = ref(false)
+watch(selectedFile, file => { if (!file) cleanedSourceFile.value = null })
+const cleanedSourceFile = ref(null)
+const isCleanedDemo = computed(() => Boolean(cleanedSourceFile.value && selectedFile.value === cleanedSourceFile.value))
+const batchWithoutBmi = computed(() => formData.value.mode === 'batch' &&
+  !uploadResult.value?.columns?.includes('BMX_J__BMXBMI'))
+const fullSampleLoading = ref(false)
+let verifiedSample = null
+const activeSource = computed(() => {
+  const sources = []
+  const upload = uploadResult.value
+  if (upload) {
+    const name = groupDemoSource.value ? 'NHANES 公开样本' : isCleanedDemo.value ? '合成示例' : '已导入批次'
+    sources.push(name + ' ' + upload.file_id + '（' + upload.total_records + ' 行）')
+  }
+  if (predictionState.planReady.value) {
+    const receipt = predictionState.analysisCompletion.value
+    if (receipt.mode === 'individual') sources.push('单人风险分析 ' + receipt.personId)
+    else if (receipt.fileId !== upload?.file_id) sources.push('群体风险分析 ' + receipt.fileId)
+  }
+  return sources.join('、')
+})
+const cancelBatch = () => {
+  stagedBatch.value = null
+  batchImportError.value = ''
+}
+// Only this server-approved 20-record public fixture may retain a verified context.
+// Uploads, including manually re-uploaded samples, always start unconfirmed.
+const importGroupDemo = async () => {
+  if (!fullSampleLoading.value) return importDescriptiveSample()
+  const response = await importPredictionBatchDemo()
+  if (!response.success) return response
+  const { import_result: upload, provenance, measurements } = response.data || {}
+  if (!/^FILE-[0-9a-f]{8}$/.test(upload?.file_id || '') || upload.total_records !== 20 ||
+      !upload.columns?.includes('BMX_J__BMXBMI') || provenance?.id !== 'nhanes_2017_2018_risk_demo_20' ||
+      provenance.rows !== 20 || METAL_FIELDS.some(field => measurements?.[field.key]?.unit !== field.unit) ||
+      measurementErrors(measurements).length) {
+    return { success: false, error: '公开样本未通过来源或测量核对，保留当前数据。' }
+  }
+  const summary = await getDatasetAnalysis(upload.file_id)
+  if (!summary.success || !summary.data?.kpis || summary.data.kpis.total_records !== 20 || summary.data.metadata?.file_id !== upload.file_id) {
+    return { success: false, error: '无法核实 20 人样本分析结果，已保留当前数据。' }
+  }
+  return { success: true, data: { import_result: upload, provenance, analysis: summary.data, measurements } }
+}
+const loadFullSample = async () => {
+  if (isAnalyzing.value || groupDemoRunning.value || fullSampleLoading.value) return
+  const generation = intakeGeneration
+  fullSampleLoading.value = true
+  try { await fillGroupDemo(true) }
+  finally { if (generation === intakeGeneration) fullSampleLoading.value = false }
+}
 
 // PUBLIC_GROUP_DEMO_START: fixed server-side public records, not synthetic form values.
+let intakeGeneration = 0
 const groupDemoInfo = ref(null)
 const groupDemoSource = ref(null)
 const groupDemoLoading = ref(false)
@@ -751,24 +940,40 @@ const loadGroupDemo = async () => {
   } catch { groupDemoInfo.value = null; groupDemoError.value = '无法读取公开样本来源，请检查后端服务。' }
   finally { groupDemoLoading.value = false }
 }
-const fillGroupDemo = async () => {
-  if (isAnalyzing.value || groupDemoRunning.value || !groupDemoInfo.value) return
+function cancelPendingImports() {
+  intakeGeneration++
+  isAnalyzing.value = false
+  groupDemoRunning.value = false
+  fullSampleLoading.value = false
+}
+const fillGroupDemo = async (full = false) => {
+  if (isAnalyzing.value || groupDemoRunning.value || (clinicalPreview && stagedBatch.value) || (!groupDemoInfo.value && full !== true)) return
   groupDemoRunning.value = true
   groupDemoError.value = ''
   let committed = false
+  const generation = intakeGeneration
   try {
-    if (selectedFile.value || uploadResult.value || analysisData.value || groupDemoSource.value) {
+    if (selectedFile.value || uploadResult.value || analysisData.value || groupDemoSource.value || (clinicalPreview && activeSource.value)) {
       try {
-        await ElMessageBox.confirm('公开样本分析成功后，将替换当前群体输入与图表展示；已有服务器分析记录不会删除。是否继续？', '切换到公开数据体验', {
+        const message = clinicalPreview && activeSource.value
+          ? '公开样本分析成功后将替换' + activeSource.value + '，原风险结果及干预补充信息将清除。是否继续？'
+          : '公开样本分析成功后，将替换当前群体输入与图表，既有文件不受影响。是否继续？'
+        await ElMessageBox.confirm(message, '切换到公开数据体验', {
           confirmButtonText: '使用公开样本', cancelButtonText: '保留当前数据', type: 'warning', closeOnClickModal: false
         })
       } catch { return }
     }
+    if (generation !== intakeGeneration) return
     isAnalyzing.value = true
     const response = await importGroupDemo()
+    if (generation !== intakeGeneration) return
     if (!response.success) { groupDemoError.value = response.error || '公开样本载入失败；当前数据未被替换。'; return }
     const payload = response.data
-    if (!payload?.import_result?.file_id || !payload?.analysis?.kpis || !payload?.provenance?.id) {
+    const expectedId = full === true ? 'nhanes_2017_2018_risk_demo_20' : 'nhanes_2017_2018_public_adults_300'
+    const expectedRows = full === true ? 20 : 300
+    if (!payload?.import_result?.file_id || payload.provenance?.id !== expectedId || payload.provenance.rows !== expectedRows ||
+        payload.import_result.total_records !== expectedRows || payload.analysis?.kpis?.total_records !== expectedRows ||
+        payload.analysis.metadata?.file_id !== payload.import_result.file_id) {
       groupDemoError.value = '公开样本响应不完整；当前输入和图表已保留。'
       return
     }
@@ -778,36 +983,70 @@ const fillGroupDemo = async () => {
     uploadResult.value = payload.import_result
     analysisData.value = payload.analysis
     groupDemoSource.value = payload.provenance
+    verifiedSample = full === true ? { fileId: payload.import_result.file_id, measurements: payload.measurements } : null
     predictionState.markIntakeChanged('batch')
     committed = true
     batchImportError.value = ''
     showDashboard.value = true
     currentStep.value = 2
     await nextTick()
+    if (generation !== intakeGeneration) return
     initBatchECharts()
     groupDashboardRef.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     ElMessage.success(`已载入 ${formatNumber(payload.import_result.analysis_records)} 人的 NHANES 公开子样本；不是模拟记录。`)
-  } catch { groupDemoError.value = committed ? '公开样本已载入，但图表渲染失败；请刷新页面或检查浏览器。' : '公开样本分析请求失败；当前输入和已有效分析未被替换。' }
-  finally { isAnalyzing.value = false; groupDemoRunning.value = false }
+  } catch { if (generation === intakeGeneration) groupDemoError.value = committed ? '公开样本已载入，但图表渲染失败；请刷新页面或检查浏览器。' : '公开样本分析请求失败；当前输入和已有效分析未被替换。' }
+  finally { if (generation === intakeGeneration) { isAnalyzing.value = false; groupDemoRunning.value = false } }
 }
 // PUBLIC_GROUP_DEMO_END
 
-const activeFilter = ref('all')
-const toggleFilter = (status) => { activeFilter.value = activeFilter.value === status ? 'all' : status }
 
-const handleModeChange = (mode) => {
+const handleModeChange = (mode, updateRoute = true) => {
   if (isAnalyzing.value || groupDemoRunning.value) return
   if (formData.value.mode === mode) return
-  predictionState.markIntakeChanged(mode === 'batch' ? 'batch' : 'individual')
+  if (clinicalPreview) cancelBatch()
+  if (updateRoute) {
+    if (!clinicalPreview) predictionState.markIntakeChanged(mode === 'batch' ? 'batch' : 'individual')
+    void router.replace({ path: '/datainput', query: { ...route.query, mode: mode === 'batch' ? 'batch' : 'individual' } })
+  }
   if (formData.value.mode === 'single') disposeSingleCharts()
   formData.value.mode = mode
-  showDashboard.value = false
+  const restoreBatch = clinicalPreview && mode === 'batch' && Boolean(uploadResult.value && analysisData.value)
+  showDashboard.value = restoreBatch
+  currentStep.value = restoreBatch ? 2 : 1
+  if (restoreBatch) {
+    const generation = intakeGeneration
+    void nextTick(() => {
+      if (generation === intakeGeneration && formData.value.mode === 'batch' && groupDashboardRef.value) initBatchECharts()
+    })
+  }
+}
+watch(() => route.fullPath, () => {
+  if (route.path !== '/datainput') return
+  const requested = route.query.mode === 'individual' ? 'single' : 'batch'
+  if (formData.value.mode !== requested) {
+    cancelPendingImports()
+    handleModeChange(requested, false)
+  }
+})
+const dismissCleaned = () => {
+  cleanedHandoff.value = null
+  void router.replace('/datainput?mode=batch')
+}
+const acceptCleaned = async () => {
+  const pending = pendingCleaned.value
+  if (!pending || isAnalyzing.value || groupDemoRunning.value || formData.value.mode !== 'batch') return
+  if (stagedBatch.value || !setSelectedFile(pending.file, pending.synthetic)) return
+  if (!clinicalPreview) cleanedSourceFile.value = pending.synthetic ? selectedFile.value : null
+  dismissCleaned()
+  await runAnalysis()
 }
 
 const formatNumber = (value) => {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return '--'
   return Number(value).toLocaleString('zh-CN')
 }
+
+const reviewCount = value => Number.isSafeInteger(value) && value >= 0 ? formatNumber(value) + ' 人' : '待核实'
 
 const formatFileSize = (bytes) => {
   if (!bytes) return '0 KB'
@@ -820,19 +1059,27 @@ const openFilePicker = () => {
   fileInputRef.value?.click()
 }
 
-const setSelectedFile = (file) => {
-  if (isAnalyzing.value || groupDemoRunning.value) return
-  if (!file) return
+const rejectFile = message => {
+  if (clinicalPreview) {
+    stagedBatch.value = null
+    batchImportError.value = message
+  }
+  ElMessage.error(message)
+}
+const setSelectedFile = (file, synthetic = false) => {
+  if (!file || isAnalyzing.value || groupDemoRunning.value || formData.value.mode !== 'batch') return
   const extension = file.name.split('.').pop()?.toLowerCase()
-  if (!['csv', 'xlsx'].includes(extension)) {
-    ElMessage.error('仅支持 CSV 或 XLSX 文件；旧 XLS 文件请先另存为 XLSX')
-    return
+  if (!['csv', 'xlsx'].includes(extension)) return rejectFile('仅支持 CSV 或 XLSX 文件；旧 XLS 文件请先另存为 XLSX')
+  if (clinicalPreview && !file.size) return rejectFile('文件为空，请选择含列名和数据行的表格。')
+  if (file.size > 25 * 1024 * 1024) return rejectFile('文件大小不能超过 25 MB')
+  const safeFile = new File([file], `群体数据.${extension}`, { type: file.type, lastModified: file.lastModified })
+  if (clinicalPreview) {
+    stagedBatch.value = { file: safeFile, synthetic: !!synthetic }
+    batchImportError.value = ''
+    return true
   }
-  if (file.size > 25 * 1024 * 1024) {
-    ElMessage.error('文件大小不能超过 25 MB')
-    return
-  }
-  selectedFile.value = new File([file], `群体数据.${extension}`, { type: file.type, lastModified: file.lastModified })
+  cleanedSourceFile.value = null
+  selectedFile.value = safeFile
   predictionState.markIntakeChanged('batch')
   groupDemoSource.value = null
   batchImportError.value = ''
@@ -840,6 +1087,7 @@ const setSelectedFile = (file) => {
   analysisData.value = null
   showDashboard.value = false
   currentStep.value = 1
+  return true
 }
 
 const handleFileChange = (event) => {
@@ -853,10 +1101,12 @@ const handleFileDrop = (event) => {
 
 const resetSelectedFile = () => {
   if (isAnalyzing.value || groupDemoRunning.value) return
+  if (clinicalPreview) return openFilePicker()
   predictionState.markIntakeChanged('batch')
   groupDemoSource.value = null
   batchImportError.value = ''
   selectedFile.value = null
+  cleanedSourceFile.value = null
   uploadResult.value = null
   analysisData.value = null
   showDashboard.value = false
@@ -865,7 +1115,11 @@ const resetSelectedFile = () => {
 }
 
 const handleOutcomeChange = () => {
-  if (isAnalyzing.value || groupDemoRunning.value) return
+  if (isAnalyzing.value || groupDemoRunning.value || stagedBatch.value) return
+  if (clinicalPreview) {
+    if (uploadResult.value) selectedOutcomeId.value = uploadResult.value.outcome_id
+    return
+  }
   predictionState.markIntakeChanged('batch')
   groupDemoSource.value = null
   batchImportError.value = ''
@@ -885,12 +1139,29 @@ const loadOutcomeConfigs = async () => {
   }
 }
 
+// Keep a submitted candidate isolated from the active batch until both API
+// responses agree and the user has accepted any replacement.
+const importMatches = (data, outcome) => (
+  /^FILE-[0-9a-f]{8}$/.test(data?.file_id || '') && data.file_id !== uploadResult.value?.file_id &&
+  data.file_id !== predictionState.analysisCompletion.value?.fileId && data.outcome_id === outcome &&
+  Array.isArray(data.columns) && data.columns.includes('SEQN') &&
+  Number.isSafeInteger(data.total_records) && data.total_records > 0 &&
+  Number.isSafeInteger(data.analysis_records) && data.analysis_records >= 0 && data.analysis_records <= data.total_records
+)
+const summaryMatches = (summary, upload) => (
+  summary?.metadata?.file_id === upload.file_id && summary.metadata.outcome_id === upload.outcome_id &&
+  summary.metadata.total_records === upload.total_records && summary.metadata.analysis_records === upload.analysis_records &&
+  summary.kpis?.total_records === upload.total_records && summary.kpis.analysis_records === upload.analysis_records
+)
 const runAnalysis = async () => {
   if (isAnalyzing.value || groupDemoRunning.value) return
-  if (formData.value.mode === 'batch' && groupDemoSource.value && analysisData.value) {
+  const generation = intakeGeneration
+  const pending = stagedBatch.value
+  if (!pending && formData.value.mode === 'batch' && uploadResult.value && analysisData.value) {
     showDashboard.value = true
     currentStep.value = 2
     await nextTick()
+    if (generation !== intakeGeneration) return
     initBatchECharts()
     groupDashboardRef.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     return
@@ -903,10 +1174,24 @@ const runAnalysis = async () => {
   if (formData.value.mode === 'batch') {
     isAnalyzing.value = true
     batchImportError.value = ''
-    showDashboard.value = false
+    if (!pending) showDashboard.value = false
+    const outcome = selectedOutcomeId.value
+    const revision = pending && predictionState.inputRevision.value
+    const current = () => generation === intakeGeneration && (!pending ||
+      (stagedBatch.value === pending && formData.value.mode === 'batch' && outcome === selectedOutcomeId.value &&
+       predictionState.inputRevision.value === revision))
+    let committed = false
     try {
-      const upload = await uploadBatchData(selectedFile.value, selectedOutcomeId.value)
+      const upload = await uploadBatchData(pending?.file || selectedFile.value, outcome)
+      if (!current()) return
       if (!upload.success) {
+        if (pending) {
+          // Do not echo file-derived column labels, parser exceptions or request URLs.
+          const missing = upload.details?.missing_columns
+          if (Array.isArray(missing) && missing.length) return rejectFile('缺少 ' + missing.length + ' 个必需字段，请对照列名模板或先整理数据。')
+          if (upload.statusCode === 429) return rejectFile('本地导入暂时繁忙，请稍后重试。')
+          return rejectFile('文件核对失败，请检查文件格式、列名和数据行后重新提交。')
+        }
         const missing = upload.details?.missing_columns || []
         const missingMessage = missing.length
           ? `；缺少字段：${missing.join('、')}`
@@ -916,27 +1201,74 @@ const runAnalysis = async () => {
         return
       }
 
-      uploadResult.value = upload.data
+      if (pending && !importMatches(upload.data, outcome)) return rejectFile('无法核对新批次编号、数据列或记录数，请重新提交。')
+      if (!upload.data?.file_id) {
+        batchImportError.value = '导入响应缺少批次编号，请重新提交。'
+        return
+      }
       const analysis = await getDatasetAnalysis(upload.data.file_id)
+      if (!current()) return
       if (!analysis.success) {
+        if (pending) return rejectFile('未能取得新批次的统计结果，请重新提交。')
         batchImportError.value = analysis.error || '统计分析结果获取失败'
         ElMessage.error(analysis.error || '统计分析结果获取失败')
         return
       }
 
+      const matches = pending ? summaryMatches(analysis.data, upload.data)
+        : analysis.data?.kpis?.total_records === upload.data.total_records && analysis.data?.metadata?.file_id === upload.data.file_id
+      if (!matches) {
+        if (pending) return rejectFile('新批次统计结果与导入记录不一致，请重新提交。')
+        batchImportError.value = '统计数据与本次导入记录不一致，请重新提交。'
+        return
+      }
+      if (pending) {
+        const previous = activeSource.value
+        if (previous) {
+          const batch = upload.data
+          const note = batch.columns.includes('BMX_J__BMXBMI') ? '' : '缺少 BMI，暂不能进入风险分析。'
+          try {
+            await ElMessageBox.confirm(
+              `已核对新批次 ${batch.file_id}（共 ${batch.total_records} 行，纳入 ${batch.analysis_records} 人）。${note}确认后将替换${previous}，清除原风险结果和干预补充信息。`,
+              '确认切换分析批次', { confirmButtonText: '确认替换', cancelButtonText: '保留原分析', type: 'warning', closeOnClickModal: false }
+            )
+          } catch {
+            if (current()) {
+              cancelBatch()
+              batchImportError.value = '已取消替换。'
+            }
+            return
+          }
+          if (!current() || previous !== activeSource.value) return
+        }
+        selectedFile.value = pending.file
+        cleanedSourceFile.value = pending.synthetic ? pending.file : null
+        groupDemoSource.value = null
+        verifiedSample = null
+        stagedBatch.value = null
+        predictionState.markIntakeChanged('batch')
+      }
+      uploadResult.value = upload.data
       analysisData.value = analysis.data
+      committed = true
       showDashboard.value = true
       currentStep.value = 2
-      ElMessage.success(`已完成 ${formatNumber(upload.data.analysis_records)} 人的真实数据分析`)
+      ElMessage.success(`已完成 ${formatNumber(upload.data.analysis_records)} 人的描述性统计`)
       await nextTick()
+      if (generation !== intakeGeneration) return
       initBatchECharts()
       groupDashboardRef.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     } catch (error) {
+      if (generation !== intakeGeneration) return
+      if (committed) return ElMessage.error('文件已采用，图表显示异常，请重试生成分析。')
+      if (pending) {
+        if (current()) rejectFile('新文件核对失败，请检查表格后重新提交。')
+        return
+      }
       batchImportError.value = '群体数据分析失败，请检查后端服务和上传文件。'
-      console.error('群体数据分析失败:', error)
       ElMessage.error('群体数据分析失败，请检查后端服务和上传文件')
     } finally {
-      isAnalyzing.value = false
+      if (generation === intakeGeneration) isAnalyzing.value = false
     }
     return
   }
@@ -944,28 +1276,17 @@ const runAnalysis = async () => {
   showDashboard.value = true
   currentStep.value = 2
   await nextTick()
+  if (generation !== intakeGeneration) return
   initSingleECharts()
   if (individualProfile.value.counts.invalid) ElMessage.warning('存在非法输入；已保留原值，但不参与参考比较。')
   singleDashboardRef.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
 }
 
-const goToRiskWarning = async () => {
-  predictionState.invalidate()
-  if (formData.value.mode === 'batch') {
-    if (!uploadResult.value?.file_id) {
-      ElMessage.warning('请先成功导入群体数据；不能用页面示例代替真实数据文件。')
-      return
-    }
-    predictionState.batchIntake.value = { file_id: uploadResult.value.file_id }
-    predictionState.acceptInputSource('batch')
-    await navigateTo('/risk?mode=batch')
-    return
-  }
+const individualIntake = computed(() => {
   const person = formData.value.singleData
   const number = (value) => parseMeasurement(value).value
-  predictionState.batchIntake.value = null
-  predictionState.setIntake({
-    person: { id: person.objectId, age: number(person.age), gender: person.gender || null,
+  return {
+    person: { id: currentPersonCode.value, age: number(person.age), gender: person.gender || null,
       gender_confirmed: individualGenderConfirmed.value, bmi: number(person.bmi),
       pb: number(person.pb), cd: number(person.cd), hg: number(person.hg) },
     measurements: Object.fromEntries(['pb', 'cd', 'hg'].map(key => [key, {
@@ -975,7 +1296,68 @@ const goToRiskWarning = async () => {
     }])),
     // Old education/frequency labels do not define the training categories.
     covariates: { education: null, marital: null, smoking: null, alcohol_any_past_year: null },
-  })
+  }
+})
+const inputChecks = computed(() => {
+  const { person, measurements } = individualIntake.value
+  const modelChecks = measurementErrors(measurements)
+  return [
+    { key: 'age', label: '年龄（18–80 岁）', ready: Number.isInteger(person.age) && person.age >= 18 && person.age <= 80 },
+    { key: person.gender && !person.gender_confirmed ? 'confirm-gender' : 'gender', label: '性别', ready: !!person.gender && person.gender_confirmed },
+    { key: 'bmi', label: '体质指数', ready: person.bmi > 0 },
+    ...METAL_FIELDS.map(({ key, label }) => ({
+      key, label, ready: person[key] !== null && person[key] >= 0 && !modelChecks.some(error => error.includes(label))
+    }))
+  ]
+})
+function focusIntakeField(key) {
+  const field = document.getElementById('individual-' + key)
+  if (!field) return
+  field.focus({ preventScroll: true })
+  field.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+}
+const goToRiskWarning = async () => {
+  if (isAnalyzing.value || groupDemoRunning.value || !showDashboard.value || (clinicalPreview && stagedBatch.value)) return
+  if (formData.value.mode === 'batch' && (!uploadResult.value?.file_id || !analysisData.value || batchWithoutBmi.value)) {
+    ElMessage.warning('此表未完成导入或缺少 BMI，请补充后再进行风险分析。')
+    return
+  }
+  if (clinicalPreview && predictionState.planReady.value) {
+    const receipt = predictionState.analysisCompletion.value
+    const mode = formData.value.mode
+    const generation = intakeGeneration
+    const same = mode === 'batch'
+      ? receipt.mode === 'batch' && receipt.fileId === uploadResult.value?.file_id
+      : receipt.mode === 'individual' && receipt.personId === currentPersonCode.value && dataAnalysisRevision.value === predictionState.inputRevision.value
+    if (same) return navigateTo('/risk?mode=' + receipt.mode)
+    const source = receipt.mode === 'batch' ? receipt.fileId : receipt.personId
+    try {
+      await ElMessageBox.confirm('进入新的风险分析将清除 ' + source + ' 的风险结果和干预补充信息。是否继续？',
+        '确认切换分析对象', { confirmButtonText: '继续切换', cancelButtonText: '保留原分析', type: 'warning', closeOnClickModal: false })
+    } catch { return }
+    if (generation !== intakeGeneration || mode !== formData.value.mode || stagedBatch.value ||
+        receipt !== predictionState.analysisCompletion.value || isAnalyzing.value || groupDemoRunning.value) return
+  }
+  if (formData.value.mode === 'batch') {
+    const upload = uploadResult.value
+    const verified = groupDemoSource.value?.id === 'nhanes_2017_2018_risk_demo_20' && verifiedSample?.fileId === upload.file_id
+    const provenance = verified ? groupDemoSource.value : { kind: isCleanedDemo.value ? 'synthetic-cleaned' : 'upload', rows: upload.total_records }
+    predictionState.invalidate()
+    predictionState.batchIntake.value = { file_id: upload.file_id, provenance }
+    // Clear the prior single-person draft as well as all previous batch attestations.
+    const next = createPredictionDraft(createParticipantCode())
+    if (verified) next.measurements = JSON.parse(JSON.stringify(verifiedSample.measurements))
+    predictionState.draft.value = next
+    predictionState.intake.value = null
+    predictionState.cohortWarningDemoPreset.value = null
+    predictionState.cohortWarningThreshold.value = 80
+    predictionState.acceptInputSource('batch')
+    dataAnalysisRevision.value = predictionState.inputRevision.value
+    await navigateTo('/risk?mode=batch')
+    return
+  }
+  predictionState.setIntake(individualIntake.value)
+  dataAnalysisRevision.value = predictionState.inputRevision.value
   await navigateTo('/risk?mode=individual')
 }
 
@@ -985,335 +1367,6 @@ const initBatchECharts = () => {
   batchCharts.forEach(chart => chart.dispose())
   batchCharts = renderBatchAnalysisCharts(analysisData.value, echarts)
 }
-
-/* 已停用的静态群体图表实现（保留历史视觉参数，运行时不再执行）
-  batchCharts.forEach(c => c.dispose())
-  batchCharts = []
-
-  // 1. 共线性矩阵 (Heatmap)
-  const domCorr = document.getElementById('batchChartCorr')
-  if (domCorr) {
-    const chartCorr = echarts.init(domCorr)
-    const corrData = [
-      [0,0, 1.00], [0,1, 0.45], [0,2, 0.62], [0,3, 0.15], [0,4, 0.22],
-      [1,0, 0.45], [1,1, 1.00], [1,2, 0.38], [1,3, 0.11], [1,4, 0.28],
-      [2,0, 0.62], [2,1, 0.38], [2,2, 1.00], [2,3, 0.33], [2,4, 0.19],
-      [3,0, 0.15], [3,1, 0.11], [3,2, 0.33], [3,3, 1.00], [3,4, 0.41],
-      [4,0, 0.22], [4,1, 0.28], [4,2, 0.19], [4,3, 0.41], [4,4, 1.00]
-    ]
-    chartCorr.setOption({
-      tooltip: { position: 'top', formatter: (p) => `Pearson(r): ${p.data[2]}` },
-      grid: { left: '10%', right: '5%', top: '5%', bottom: '15%' },
-      xAxis: { type: 'category', data: ['Pb', 'Cd', 'As', 'Hg', 'Cr'], axisLine: {show: false}, axisTick: {show: false} },
-      yAxis: { type: 'category', data: ['Pb', 'Cd', 'As', 'Hg', 'Cr'], axisLine: {show: false}, axisTick: {show: false} },
-      visualMap: { 
-        min: 0, max: 1, calculable: true, orient: 'horizontal', 
-        left: 'center', bottom: '0%', itemWidth: 12, itemHeight: 120, 
-        inRange: { color: ['#F8FAFC', '#93C5FD', '#1E3A8A'] }, show: false 
-      },
-      series: [{ 
-        type: 'heatmap', data: corrData, 
-        label: { show: true, color: '#fff', fontWeight: 'bold' }, 
-        itemStyle: { borderWidth: 2, borderColor: '#fff', borderRadius: 4 } 
-      }]
-    })
-    batchCharts.push(chartCorr)
-  }
-
-  // 2. 四分位数分布 (Bar)
-  const domQuartile = document.getElementById('batchChartQuartile')
-  if (domQuartile) {
-    const chartQuartile = echarts.init(domQuartile)
-    chartQuartile.setOption({
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      grid: { left: '15%', right: '5%', bottom: '15%', top: '15%' },
-      xAxis: { type: 'category', data: ['Q1 (<25%)', 'Q2 (中位)', 'Q3 (75%)', 'Q4 (极端)'], axisLabel: { fontSize: 11, fontWeight: 'bold' }, axisTick: {show: false} },
-      yAxis: { type: 'value', name: '样本分布数量', splitLine: { lineStyle: { type: 'dashed' } } },
-      series: [{
-        name: '样本数', type: 'bar', barWidth: '45%',
-        itemStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#3B82F6' }, { offset: 1, color: '#93C5FD' }
-          ]),
-          borderRadius: [4, 4, 0, 0]
-        },
-        label: { show: true, position: 'top', fontWeight: 'bold', color: '#1E3A8A' },
-        data: [312, 450, 280, 203]
-      }]
-    })
-    batchCharts.push(chartQuartile)
-  }
-
-  // 3. 异常值检测 (Boxplot)
-  const domBoxplot = document.getElementById('batchChartBoxplot')
-  if (domBoxplot) {
-    const chartBoxplot = echarts.init(domBoxplot)
-    chartBoxplot.setOption({
-      tooltip: { trigger: 'item', axisPointer: { type: 'shadow' } },
-      grid: { left: '15%', right: '5%', bottom: '15%', top: '15%' },
-      xAxis: { type: 'category', data: ['Pb', 'Cd', 'As', 'Hg', 'Cr'], axisTick: {show: false}, axisLabel: {fontWeight: 'bold'} },
-      yAxis: { type: 'value', name: 'Z-Score 浓度', splitLine: { lineStyle: { type: 'dashed' } } },
-      series: [
-        {
-          name: '分布范围', type: 'boxplot',
-          itemStyle: { color: '#EFF6FF', borderColor: '#3B82F6', borderWidth: 2 },
-          data: [
-            [-1.2, -0.5, 0.2, 0.8, 2.5],
-            [-0.8, -0.2, 0.4, 1.1, 3.2],
-            [-1.5, -0.6, 0.1, 0.9, 2.1],
-            [-0.9, -0.3, 0.3, 0.7, 1.8],
-            [-1.0, -0.4, 0.0, 0.5, 1.5]
-          ]
-        },
-        {
-          name: '极端离群点', type: 'scatter',
-          itemStyle: { color: '#EF4444' },
-          data: [ [0, 3.1], [0, 3.5], [1, 4.2], [1, 4.5], [2, 2.8], [3, 2.5] ]
-        }
-      ]
-    })
-    batchCharts.push(chartBoxplot)
-  }
-
-  // 4. PCA 主成分降维投影 (Scatter)
-  const domPCA = document.getElementById('batchChartPCA')
-  if (domPCA) {
-    const chartPCA = echarts.init(domPCA)
-    const dataCluster1 = Array.from({length: 40}, () => [Math.random()*10 - 5, Math.random()*10 - 5]);
-    const dataCluster2 = Array.from({length: 30}, () => [Math.random()*8 + 2, Math.random()*8 + 3]);
-    chartPCA.setOption({
-      tooltip: { trigger: 'item', formatter: 'PC1: {c[0]}<br/>PC2: {c[1]}' },
-      legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
-      grid: { left: '15%', right: '10%', bottom: '15%', top: '15%' },
-      xAxis: { type: 'value', name: 'PC1 (45%)', scale: true, splitLine: { show: false } },
-      yAxis: { type: 'value', name: 'PC2 (22%)', scale: true, splitLine: { show: false } },
-      series: [
-        { type: 'scatter', name: '健康本底组', data: dataCluster1, itemStyle: { color: '#10B981', opacity: 0.6 } },
-        { type: 'scatter', name: '高暴露风险组', data: dataCluster2, itemStyle: { color: '#EF4444', opacity: 0.6 } }
-      ]
-    })
-    batchCharts.push(chartPCA)
-  }
-
-  // 5. 缺失值与检出率占比 (Stacked Bar)
-  const domMissing = document.getElementById('batchChartMissing')
-  if (domMissing) {
-    const chartMissing = echarts.init(domMissing)
-    chartMissing.setOption({
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
-      grid: { left: '15%', right: '5%', bottom: '15%', top: '15%' },
-      xAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' }, splitLine: { lineStyle: { type: 'dashed' } } },
-      yAxis: { type: 'category', data: ['Cr', 'Hg', 'As', 'Cd', 'Pb'], axisTick: {show: false}, axisLabel: {fontWeight: 'bold'} },
-      series: [
-        { name: '有效检出', type: 'bar', stack: 'total', barWidth: '40%', itemStyle: { color: '#34D399', borderRadius: [0,0,0,0] }, label: { show: true, position: 'insideRight', formatter: '{c}%', color: '#fff' }, data: [88, 76, 92, 85, 98] },
-        { name: '低于LOD/缺失', type: 'bar', stack: 'total', barWidth: '40%', itemStyle: { color: '#FCA5A5', borderRadius: [0,4,4,0] }, data: [12, 24, 8, 15, 2] }
-      ]
-    })
-    batchCharts.push(chartMissing)
-  }
-
-  // 6. 暴露浓度“偏科”纠正 (Density Area Line)
-  const domDensity = document.getElementById('batchChartDensity')
-  if (domDensity) {
-    const chartDensity = echarts.init(domDensity)
-    const xData = Array.from({length: 50}, (_, i) => i);
-    const yBefore = xData.map(x => Math.exp(-Math.pow(x - 10, 2) / 20) * 100 + Math.random()*5);
-    const yAfter = xData.map(x => Math.exp(-Math.pow(x - 25, 2) / 100) * 60);
-    chartDensity.setOption({
-      tooltip: { trigger: 'axis' },
-      legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
-      grid: { left: '15%', right: '5%', bottom: '15%', top: '15%' },
-      xAxis: { type: 'category', data: xData, show: false },
-      yAxis: { type: 'value', name: '数据密度', splitLine: { lineStyle: { type: 'dashed' } } },
-      series: [
-        { name: '处理前', type: 'line', smooth: true, symbol: 'none', data: yBefore, itemStyle: { color: '#EF4444' }, areaStyle: { opacity: 0.2 } },
-        { name: '处理后', type: 'line', smooth: true, symbol: 'none', data: yAfter, itemStyle: { color: '#3B82F6' }, areaStyle: { opacity: 0.4 } }
-      ]
-    })
-    batchCharts.push(chartDensity)
-  }
-
-  // 7. 群体暴露浓度频数分布 (Histogram)
-  const domParallel = document.getElementById('batchChartParallel')
-  if (domParallel) {
-    const chartParallel = echarts.init(domParallel)
-    const bins = ['0-20', '20-40', '40-60', '60-80', '80-100', '100-150', '150-200', '200-300', '300+']
-    const pbFreq  = [68, 195, 312, 278, 186, 112, 58, 28, 8]
-    const asFreq  = [124, 248, 305, 241, 158, 98, 48, 18, 5]
-    chartParallel.setOption({
-      tooltip: {
-        trigger: 'axis',
-        axisPointer: { type: 'shadow' },
-        formatter: function (params) {
-          let res = params[0].axisValue + ' μg/L<br/>'
-          params.forEach(p => { res += `${p.marker} ${p.seriesName}: ${p.value} 人<br/>` })
-          return res
-        }
-      },
-      legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
-      grid: { left: '15%', right: '5%', bottom: '15%', top: '18%' },
-      xAxis: {
-        type: 'category',
-        data: bins,
-        axisTick: { show: false },
-        axisLabel: { fontWeight: 'bold', fontSize: 10, rotate: 30 }
-      },
-      yAxis: { type: 'value', name: '样本数 (人)', splitLine: { lineStyle: { type: 'dashed' } } },
-      series: [
-        {
-          name: 'Pb (铅)', type: 'bar', barWidth: '35%',
-          itemStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#60A5FA' }, { offset: 1, color: '#3B82F6' }
-            ]),
-            borderRadius: [4, 4, 0, 0]
-          },
-          data: pbFreq
-        },
-        {
-          name: 'As (砷)', type: 'bar', barWidth: '35%',
-          itemStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#A7F3D0' }, { offset: 1, color: '#10B981' }
-            ]),
-            borderRadius: [4, 4, 0, 0]
-          },
-          data: asFreq
-        }
-      ]
-    })
-    batchCharts.push(chartParallel)
-  }
-
-  // 8. 工龄-年龄-毒素累积画像 (Bubble Scatter)
-  const domBubble = document.getElementById('batchChartBubble')
-  if (domBubble) {
-    const chartBubble = echarts.init(domBubble)
-    const bubbleData = [
-      [25, 2, 15], [30, 5, 25], [35, 8, 40], [42, 15, 65], [48, 20, 85], [55, 25, 110],
-      [28, 4, 20], [38, 12, 55], [45, 18, 75], [52, 22, 95], [58, 28, 130]
-    ]
-    chartBubble.setOption({
-      tooltip: { formatter: (p) => `年龄: ${p.data[0]}岁<br/>工龄: ${p.data[1]}年<br/>特征指数: ${p.data[2]}` },
-      grid: { left: '15%', right: '10%', bottom: '15%', top: '15%' },
-      xAxis: { type: 'value', name: '年龄 (岁)', splitLine: { show: false } },
-      yAxis: { type: 'value', name: '工龄 (年)', splitLine: { lineStyle: { type: 'dashed' } } },
-      series: [{
-        type: 'scatter',
-        data: bubbleData,
-        symbolSize: function (data) { return Math.max(data[2] / 3, 10); }, 
-        itemStyle: {
-          color: function(params) { return params.data[2] > 70 ? 'rgba(239, 68, 68, 0.7)' : 'rgba(59, 130, 246, 0.7)'; },
-          borderColor: '#fff', borderWidth: 1
-        }
-      }]
-    })
-    batchCharts.push(chartBubble)
-  }
-
-  // ========== 人口学特征统计图表 ==========
-
-  // D1. 婚姻状况分布 (Pie)
-  const domMarital = document.getElementById('batchChartMarital')
-  if (domMarital) {
-    const chartMarital = echarts.init(domMarital)
-    chartMarital.setOption({
-      tooltip: { trigger: 'item', formatter: '{b}: {c} 人 ({d}%)' },
-      legend: { orient: 'horizontal', bottom: '2%', itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12, fontWeight: 600 } },
-      series: [{
-        type: 'pie',
-        radius: ['35%', '60%'],
-        center: ['50%', '45%'],
-        avoidLabelOverlap: true,
-        itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 3 },
-        label: { show: true, formatter: '{b}\n{d}%', fontWeight: 'bold', fontSize: 12 },
-        labelLine: { show: true, length: 8, length2: 12 },
-        emphasis: {
-          label: { show: true, fontSize: 14, fontWeight: 'bold' },
-          itemStyle: { shadowBlur: 10, shadowOffsetX: 0, shadowColor: 'rgba(0, 0, 0, 0.2)' }
-        },
-        data: [
-          { value: 682, name: '已婚', itemStyle: { color: '#3B82F6' } },
-          { value: 327, name: '未婚', itemStyle: { color: '#10B981' } },
-          { value: 158, name: '离异', itemStyle: { color: '#F59E0B' } },
-          { value: 78,  name: '丧偶', itemStyle: { color: '#8B5CF6' } }
-        ]
-      }]
-    })
-    batchCharts.push(chartMarital)
-  }
-
-  // D2. 文化程度构成 (Horizontal Bar)
-  const domEducation = document.getElementById('batchChartEducation')
-  if (domEducation) {
-    const chartEducation = echarts.init(domEducation)
-    chartEducation.setOption({
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      grid: { left: '22%', right: '10%', bottom: '10%', top: '10%' },
-      xAxis: { type: 'value', name: '人数', splitLine: { lineStyle: { type: 'dashed' } } },
-      yAxis: {
-        type: 'category',
-        data: ['小学及以下', '初中', '高中/中专', '大专', '本科', '硕士及以上'],
-        axisTick: { show: false },
-        axisLabel: { fontWeight: 'bold', fontSize: 12 }
-      },
-      series: [{
-        type: 'bar',
-        barWidth: '50%',
-        data: [
-          { value: 86,  itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#FCA5A5' }, { offset: 1, color: '#EF4444' }]) } },
-          { value: 312, itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#FCD34D' }, { offset: 1, color: '#F59E0B' }]) } },
-          { value: 428, itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#A7F3D0' }, { offset: 1, color: '#10B981' }]) } },
-          { value: 245, itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#93C5FD' }, { offset: 1, color: '#3B82F6' }]) } },
-          { value: 142, itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#C4B5FD' }, { offset: 1, color: '#6366F1' }]) } },
-          { value: 32,  itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [{ offset: 0, color: '#DDD6FE' }, { offset: 1, color: '#8B5CF6' }]) } }
-        ],
-        label: { show: true, position: 'right', fontWeight: 'bold', fontSize: 12, color: '#374151', formatter: '{c} 人' },
-        itemStyle: { borderRadius: [0, 4, 4, 0] }
-      }]
-    })
-    batchCharts.push(chartEducation)
-  }
-
-  // D3. 家庭年收入分布 (Stacked Bar by range)
-  const domIncome = document.getElementById('batchChartIncome')
-  if (domIncome) {
-    const chartIncome = echarts.init(domIncome)
-    chartIncome.setOption({
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: function(params) {
-        let res = params[0].axisValue + '<br/>'
-        params.forEach(p => { res += `${p.marker} ${p.seriesName}: ${p.value} 人<br/>` })
-        return res
-      }},
-      legend: { top: 0, right: 0, itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 10 } },
-      grid: { left: '15%', right: '5%', bottom: '15%', top: '18%' },
-      xAxis: {
-        type: 'category',
-        data: ['<3万', '3~5万', '5~8万', '8~12万', '12~20万', '>20万'],
-        axisTick: { show: false },
-        axisLabel: { fontWeight: 'bold', fontSize: 11 }
-      },
-      yAxis: { type: 'value', name: '人数', splitLine: { lineStyle: { type: 'dashed' } } },
-      series: [
-        {
-          name: '男性', type: 'bar', stack: 'total', barWidth: '45%',
-          itemStyle: { color: '#3B82F6', borderRadius: [0, 0, 0, 0] },
-          label: { show: true, color: '#fff', fontWeight: 'bold', fontSize: 11 },
-          data: [52, 148, 245, 218, 138, 55]
-        },
-        {
-          name: '女性', type: 'bar', stack: 'total', barWidth: '45%',
-          itemStyle: { color: '#EC4899', borderRadius: [4, 4, 0, 0] },
-          label: { show: true, color: '#fff', fontWeight: 'bold', fontSize: 11 },
-          data: [38, 102, 118, 72, 42, 17]
-        }
-      ]
-    })
-    batchCharts.push(chartIncome)
-  }
-}
-*/
 
 /* ==============================================
    初始化单人模式科研 ECharts (纯 EDA 阶段)
@@ -1348,7 +1401,7 @@ const initSingleECharts = () => {
   ])
   const render = (id, option) => {
     const element = document.getElementById(id)
-    if (!element) return
+    if (!element || element.clientWidth === 0 || element.clientHeight === 0) return
     let chart = echarts.getInstanceByDom(element)
     if (!chart) { chart = echarts.init(element); singleCharts.push(chart) }
     // Replacing all options removes stale data when a reference becomes inapplicable.
@@ -1404,7 +1457,7 @@ const initSingleECharts = () => {
   } : chartEmpty('暂无参考占比可排序\n不是群体百分位'))
   const inputColors = { valid: '#3B82F6', missing: '#CBD5E1', invalid: '#EF4444' }
   render('singleChartRiskPie', {
-    legend: { bottom: 0, selectedMode: false, itemWidth: 10, itemHeight: 10, icon: 'circle', textStyle: { color: '#64748B', fontSize: 11 }, data: ['有效', '缺失', '非法'], formatter: name => name + ' ' + profile.counts[{ '有效': 'valid', '缺失': 'missing', '非法': 'invalid' }[name]] + '项' },
+    legend: { bottom: 0, selectedMode: false, itemWidth: 10, itemHeight: 10, icon: 'circle', textStyle: { color: '#64748B', fontSize: 11 }, data: ['有效', '缺失', '非法'].filter(name => profile.counts[{ '有效': 'valid', '缺失': 'missing', '非法': 'invalid' }[name]] > 0), formatter: name => name + ' ' + profile.counts[{ '有效': 'valid', '缺失': 'missing', '非法': 'invalid' }[name]] + '项' },
     // A separate centered summary does not follow a slice's angular label anchor.
     graphic: [{ type: 'text', left: 'center', top: 'middle', silent: true, z: 100, style: {
       text: '{count|' + profile.counts.valid + '/' + profile.counts.total + '}\n{caption|有效录入}',
@@ -1475,6 +1528,9 @@ function resumeCharts() {
   void nextTick(handleResize)
 }
 function pauseCharts() {
+  cancelPendingImports()
+  if (clinicalPreview) cancelBatch()
+  cleanedHandoff.value = null
   chartsActive = false
   window.removeEventListener('resize', handleResize)
 }
@@ -1490,6 +1546,7 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 @use "sass:color";
+.confirm-gender { font-size:12px; color:#64748b; }
 .measurement-metadata { display: grid; gap: 6px; margin-top: 8px; select { width: 100%; min-width: 0; padding: 6px 4px; border: 1px solid #E2E8F0; border-radius: 4px; background: #F8FAFC; color: #475569; font-size: 11px; } }
 .metadata-confirm { padding: 6px; border: 1px solid #FBBF24; border-radius: 4px; background: #FFFBEB; color: #92400E; font-size: 11px; cursor: pointer; }
 .individual-caution { font-size: 12px; line-height: 1.7; color: #64748B; }
@@ -1501,12 +1558,12 @@ onBeforeUnmount(() => {
   width: 1em;
   height: 1em;
 }
-$color-primary: #1f77b4;
+$color-primary: #2057ac;
 $color-primary-light: #EFF6FF;
-$color-bg: #F1F5F9; 
-$text-main: #111827;
-$text-muted: #6B7280;
-$border-color: #E2E8F0;
+$color-bg: #f4f7fa;
+$text-main: #122f47;
+$text-muted: #51687b;
+$border-color: #dce5eb;
 
 $color-safe: #34D399;   
 $color-warn: #FBBF24;   
@@ -1778,6 +1835,7 @@ $color-danger: #F87171;
 .b-chart-card { 
   background: #fff; border: 1px solid $border-color; border-radius: 12px; padding: 24px; box-shadow: 0 4px 10px rgba(0,0,0,0.02); display: flex; flex-direction: column;
   .b-c-header { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px dashed #F1F5F9; h4 { margin: 0; font-size: 1.05rem; font-weight: 800; color: $text-main; } .sub-title { font-size: 0.85rem; color: $text-muted; margin-top: 6px; display: block;} }
+  .single-master-chart { width: 100%; height: 350px; }
   .b-c-canvas { flex: 1; min-height: 280px; width: 100%; }
 }
 .col-span-2 { grid-column: span 2; }
@@ -2063,4 +2121,127 @@ $color-danger: #F87171;
   .cleaning-entry-button { width: 100%; min-height: 46px; white-space: normal; }
 }
 
+
+.data-input-page {
+  .intake-heading,.intake-example,.analysis-handoff,.transfer-confirm { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin:0 0 18px; }
+  .intake-heading h1,.analysis-handoff h2,.transfer-confirm h3 { font-size:clamp(22px,1.8vw,27px); margin:0 0 4px; color:#122f47; line-height:1.45; letter-spacing:0; font-weight:700; }
+  .intake-heading p,.intake-example span,.analysis-handoff p,.transfer-confirm p,.intake-checklist p { font-size:14px; line-height:1.7; margin:0; color:#50687b; }
+  .intake-example,.analysis-handoff,.transfer-confirm { padding:18px 22px; background:#eef5fb; border:1px solid #d3e3f1; border-radius:12px; }
+  .intake-example strong { margin-right:14px; color:#2057ac; }
+  .analysis-handoff, .transfer-confirm { background:#f0f8f6; border-color:#c5e0db; }
+  .analysis-handoff.incomplete { background:#fff9ef; border-color:#ebdbb9; }
+  .analysis-handoff h2,.transfer-confirm h3 { font-size:19px; }
+  .intake-clean-link,.link-control { color:#2057ac; font-size:14px; background:transparent; border:none; cursor:pointer; padding:6px 0; text-decoration:none; }
+  .intake-modes { border-radius:10px; border:1px solid #d8e3ea; display:flex; background:white; padding:4px; gap:3px; }
+  .intake-modes button { background:none; border:none; border-radius:7px; padding:10px 22px; color:#4b6176; font-weight:600; font-size:14px; cursor:pointer; }
+  .intake-modes button[aria-pressed="true"] { background:#153d5b; color:white; }
+  .solid-control { display:inline-flex; gap:8px; align-items:center; justify-content:center; color:#fff; background:#2057ac; border:none; border-radius:8px; padding:11px 17px; min-height:42px; cursor:pointer; font-weight:600; font-size:14px; }
+  .transfer-confirm .solid-control,.analysis-handoff .solid-control { background:#096961; }
+  .transfer-actions { display:flex; align-items:center; gap:20px; }
+  .solid-control:hover { filter:brightness(.92); }
+  button:disabled { opacity:.6; cursor:not-allowed; }
+  .batch-entry { display:flex; flex-direction:column; gap:16px; }
+  .batch-entry>* { min-width:0; margin-block:0; }
+  .batch-entry .group-demo-panel { order:-4; margin:0; border-radius:12px; border-color:#dbe7ee; background:#f4f8fc; padding:20px; }
+  .batch-entry .group-demo-heading { display:flex; justify-content:flex-start; align-items:center; gap:15px; }
+  .group-demo-heading .intake-art { width:84px; height:60px; margin:0; }
+  .group-demo-heading .group-demo-eyebrow { text-transform:none; letter-spacing:0; color:#2057ac; font-size:12px; }
+  .group-demo-heading h4 { font-size:18px; margin:3px 0; color:#122f47; }
+  .batch-entry .group-demo-heading p { font-size:13px; line-height:1.6; margin:0; color:#476173; }
+  .sample-options { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:15px; }
+  .sample-options button { text-align:left; border:1px solid #c4d6e4; padding:15px 16px; border-radius:9px; color:#122f47; background:white; min-width:0; cursor:pointer; }
+  .sample-options button:first-child { background:#2057ac; color:white; border-color:#2057ac; }
+  .sample-options strong { font-size:15px; font-weight:650; display:flex; justify-content:space-between; gap:4px; }
+  .sample-options button>span { display:block; font-size:13px; margin-top:5px; line-height:1.6; }
+  .sample-options button:hover:enabled { box-shadow:0 3px 9px rgb(18 47 71 / 10%); border-color:#2057ac; }
+  .batch-entry .upload-dragger { order:-3; display:flex; align-items:center; justify-content:center; gap:20px; padding:22px; min-height:160px; border-width:1px; background:#fff; }
+  .batch-entry .upload-icon { font-size:36px; margin:0; }
+  .batch-entry .upload-dragger .upload-text { font-size:16px; color:#122f47; margin:0; }
+  .batch-entry .upload-hint { font-size:13px; color:#50687b; margin:5px 0 12px; }
+  .batch-entry .btn-upload { min-height:39px; margin:0; padding:9px 22px; }
+  .batch-entry .batch-import-error { order:-2; }
+  .batch-review {
+    display:grid; grid-template-columns:auto 1fr 1.35fr; gap:10px 22px; align-items:start;
+    margin:-12px 0 20px; padding:16px 20px; border:1px solid #cbdfe1; border-radius:12px;
+    background:#f4faf9; color:#122f47; font-size:14px; line-height:1.55;
+    >div+div { border-left:1px solid #cbdfe1; padding-left:22px; }
+    strong { margin-left:10px; color:#096961; font-size:17px; font-variant-numeric:tabular-nums; }
+    .review-batch strong { display:block; margin:3px 0 0; font-size:15px; color:#122f47; overflow-wrap:anywhere; }
+    p { margin:3px 0 0; font-size:13px; color:#435d70; }
+    .review-note { grid-column:1/-1; margin:0; padding-top:9px; border-top:1px solid #cbdfe1; }
+    @media (max-width:940px) {
+      grid-template-columns:1fr 1fr; gap:10px 16px; padding:14px 16px;
+      .review-batch { grid-column:1/-1; }
+      .review-batch strong { display:inline; margin-left:10px; }
+      >div+div { padding-left:0; border:0; }
+    }
+    @media (max-width:580px) { grid-template-columns:minmax(0,1fr); }
+  }
+  .batch-entry .pending-batch { min-width:0; overflow-wrap:anywhere; }
+  .batch-entry .pending-batch .link-control { margin-left:16px; padding-block:10px; }
+  .batch-entry .upload-dragger.pending-file { border-color:#8aabc8; background:#f5f9fc; }
+  .batch-entry .cleaning-entry-card { order:-1; background:#eef8f6; border-color:#c8e4e1; }
+  .batch-entry .cleaning-entry-button { background:#096961; color:#fff; border-color:#096961; }
+  .batch-entry .outcome-config-panel { order:2; }
+  .batch-entry .batch-format-guide { margin:0; }
+  .batch-entry .batch-format-guide code { word-break:break-word; }
+  .batch-dashboard-container,.single-dashboard-container { scroll-margin-top:212px; }
+  .panel-card,.reference-sidebar .action-card,.b-chart-card { border-radius:13px; border-color:#dce5eb; box-shadow:0 2px 7px rgba(18,47,71,.035); }
+  .reference-sidebar { justify-content:flex-start; gap:18px; }
+  .reference-sidebar .ref-card,.reference-sidebar .action-card,.intake-checklist { background:white; border:1px solid #dce5eb; border-radius:12px; padding:20px; margin:0; }
+  .reference-sidebar .action-card { order:-1; }
+  .reference-sidebar .action-card .btn-analyze { background:#2057ac; border:none; min-height:43px; color:white; font-size:14px; }
+  .reference-sidebar .action-card p,.reference-sidebar .ref-card p,.intake-checklist p { font-size:13px; line-height:1.65; color:#50687b; }
+  .intake-checklist h4 { margin:0; font-size:16px; font-weight:650; }
+  .intake-checklist ul { list-style:none; padding:0; margin:12px 0; }
+  .intake-checklist li { display:flex; align-items:center; justify-content:space-between; gap:5px; border-bottom:1px solid #edf1f5; font-size:13px; padding:8px 0; }
+  .intake-checklist b { color:#855214; font-weight:500; }
+  .intake-checklist .valid b { color:#096961; }
+  .form-entry-area { padding:24px; }
+  .optional-intake { margin-top:16px; border-top:1px solid #e2ebf0; padding-top:14px; }
+  .optional-intake summary { font-size:14px; color:#2057ac; cursor:pointer; font-weight:600; }
+  .optional-intake small { color:#526779; margin-left:7px; font-size:12px; font-weight:400; }
+  .config-row { margin-bottom:22px; }
+  .section-caption,.measurement-card .metadata-field>span,.individual-caution { font-size:13px; color:#526779; }
+  .section-heading .section-title,.section-heading .section-number { font-weight:650; }
+  .clinical-input-item .label { font-size:14px; color:#19394f; }
+  .measurement-card .metadata-field select { min-height:38px; font-size:13px; }
+  .core .measurement-card { background:#f5f9fd; border-color:#cfdfea; }
+  :is(button,details summary,input,select,a):focus-visible { outline:3px solid #286ac0; outline-offset:3px; }
+}
+@media(min-width:1360px) {
+  .data-input-page.single-page .measurement-grid.core,.data-input-page.single-page .core .measurement-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .data-input-page.single-page .core .measurement-metadata { grid-template-columns:1fr; }
+}
+@media(min-width:1080px) {
+  .data-input-page:not(.single-page) .card-layout-grid { display:grid; grid-template-columns:minmax(0,1fr) 320px; align-items:start; }
+  .data-input-page:not(.single-page) .reference-sidebar { padding:24px 18px; position:sticky; top:0; }
+  .data-input-page:not(.single-page) .form-entry-area { border:none; }
+}
+@media(max-width:1079px){
+  .data-input-page .reference-sidebar { position:static; padding:16px; }
+  .data-input-page .reference-sidebar .action-card { order:initial; }
+}
+@media(max-width:720px) {
+  .data-input-page {
+    .intake-heading,.intake-example,.analysis-handoff,.transfer-confirm { gap:12px; }
+    .intake-example,.analysis-handoff,.transfer-confirm { padding:15px; }
+    .intake-example strong { display:block; margin-bottom:5px; }
+    .intake-modes,.solid-control,.transfer-actions { width:100%; }
+    .intake-modes button { flex:1; }
+    .transfer-actions .link-control { white-space:nowrap; }
+    .form-entry-area { padding:14px; }
+    .batch-entry .group-demo-panel { padding:16px; }
+    .sample-options { grid-template-columns:1fr; gap:9px; }
+    .batch-entry .group-demo-heading { align-items:flex-start; }
+    .group-demo-heading .intake-art,.batch-entry .upload-icon { display:none; }
+    .batch-entry .upload-dragger { padding:16px; }
+    .batch-dashboard-container,.single-dashboard-container { scroll-margin-top:306px; }
+    .optional-intake small { display:block; margin:5px 0; }
+    .metadata-field select,.clinical-input-item input,.clinical-input-item select { font-size:16px; min-height:44px; }
+    .intake-clean-link { font-size:13px; }
+    .reference-sidebar .ref-card,.reference-sidebar .action-card,.intake-checklist { padding:16px; }
+  }
+}
 </style>
+<style lang="scss" scoped src="../../assets/css/intake-preview.scss"></style>

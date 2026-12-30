@@ -41,7 +41,7 @@ function source(mode = 'individual') {
   return { mode, inputRevision: 3, draft: draft(), batchIntake: mode === 'batch' ? { file_id: 'FILE-1234abcd' } : null }
 }
 function outcomes(value = 123) {
-  return targets.map(target => ({ target, label_zh: target, unit: 'test-unit', status: 'EXPLORATORY_ESTIMATE', prediction: value }))
+  return targets.map(target => ({ target, label_zh: target, unit: target === 'sbp' || target === 'dbp' ? 'mmHg' : 'test-unit', status: 'EXPLORATORY_ESTIMATE', prediction: value }))
 }
 function single(input = draft()) {
   return { model_version: 'fixture-model', run_id: 'fixed-training-run', profile: 'basic', person_id: input.person.id,
@@ -53,8 +53,8 @@ function cohort(count = 3) {
   return { model_version: 'fixture-model', run_id: 'fixed-training-run', profile: 'basic', file_id: 'FILE-1234abcd',
     status: 'ESTIMATES_NOT_DIAGNOSES', complete: true, analysis_scope: 'all_uploaded_records',
     total_records: count, processed_records: count, skipped_records: 0, limit: count, offset: 0, has_more: false, records,
-    summary: targets.map(target => ({ target, label_zh: target, unit: 'test-unit', estimated_count: count, withheld_count: 0,
-      mean_prediction: 1, statistics: { n: count, mean: 1, median: 1, q1: 0, q3: 2, min: 0, max: 2, std: 1 } })), warnings: [] }
+    summary: targets.map(target => ({ target, label_zh: target, unit: target === 'sbp' || target === 'dbp' ? 'mmHg' : 'test-unit', estimated_count: count, withheld_count: 0,
+      mean_prediction: (count - 1) / 2, statistics: { n: count, mean: (count - 1) / 2, median: (count - 1) / 2, q1: 0, q3: 2, min: 0, max: 2, std: 1 } })), warnings: [] }
 }
 function complete(input, result) {
   return workflow.completeAnalysis(workflow.createAnalysisTicket(input), input, result, 7, completedAt)
@@ -125,7 +125,7 @@ test('a completed but entirely skipped cohort never becomes plan-ready', () => {
   result.records = result.records.map(row => ({ row_number: row.row_number, person_id: row.person_id,
     status: 'INPUT_NOT_ELIGIBLE', reason: 'Missing BMI', results: null }))
   Object.assign(result, { status: 'NO_ELIGIBLE_RECORDS', processed_records: 0, skipped_records: 3 })
-  result.summary.forEach(item => Object.assign(item, { estimated_count: 0, withheld_count: 0, mean_prediction: null, statistics: { n: 0 } }))
+  result.summary.forEach(item => Object.assign(item, { estimated_count: 0, withheld_count: 0, mean_prediction: null, statistics: { n: 0, mean: null } }))
   assert.equal(cohortResponseError(result), null, 'This is a valid completed processing response, not a malformed fixture')
   assert.equal(complete(input, result), null)
 })
@@ -133,7 +133,7 @@ test('a completed but entirely skipped cohort never becomes plan-ready', () => {
 test('all withheld cohort outcomes cannot become estimates even with numeric placeholders', () => {
   const input = source('batch'), result = cohort()
   result.records.forEach(row => row.results.forEach(item => Object.assign(item, { status: 'INSUFFICIENT_VALIDATED_ACCURACY', prediction: 999 })))
-  result.summary.forEach(item => Object.assign(item, { estimated_count: 0, withheld_count: 3, mean_prediction: null, statistics: { n: 0 } }))
+  result.summary.forEach(item => Object.assign(item, { estimated_count: 0, withheld_count: 3, mean_prediction: null, statistics: { n: 0, mean: null } }))
   assert.equal(cohortResponseError(result), null)
   assert.equal(complete(input, result), null)
 })

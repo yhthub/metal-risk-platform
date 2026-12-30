@@ -146,7 +146,7 @@ test('the page keeps navigation visible but places analysis and library content 
   const template = compiler.compileTemplate({ source: parsed.descriptor.template.content, filename, id: 'plan-preparation', compilerOptions: { bindingMetadata: script.bindings } })
   assert.deepEqual(template.errors, [])
   assert.deepEqual(compiler.compileStyle({ source: parsed.descriptor.styles[0].content, filename, id: 'plan-preparation', scoped: true }).errors, [])
-  assert.match(page, /<PlanPreparationLoading v-if="preparing" :mode="analysisMode \|\| 'individual'" :stage="preparationStage" \/>\s*<div v-else data-plan-content class="plan-content">\s*<PlanAnalysisContext/)
+  assert.match(page, /<PlanPreparationLoading v-if="preparing" :mode="analysisMode \|\| 'individual'" :stage="preparationStage" \/>\s*<div v-else data-plan-content class="plan-content">\s*<ClinicalDraft v-if="clinical && planReady"\s*\/>\s*<PlanAnalysisContext v-else-if="planReady"/)
   assert(page.indexOf('class="plan-heading"') < page.indexOf('<PlanPreparationLoading'))
   assert(page.indexOf('data-plan-content') < page.indexOf('id="plan-case-library"'))
   const routeCheck = page.match(/isPlanRoute: computed\(\(\) => (route\.path[^\n]+?)\) }\)/)[1]

@@ -23,7 +23,7 @@ test('remaining cohort model cards retain the original red, orange, blue and amb
     ['accent-blue', '12 项结局 · 全群概览'],
     ['accent-amber', '全群估计统计概览'],
   ]) assert.match(template, new RegExp('class="result-card [^"\\n]*' + accent + '"[\\s\\S]*?<h4>' + title))
-  assert.match(warningTemplate, /特异性高危易感人群预警榜/)
+  assert.match(warningTemplate, /群体综合相对预警/)
   assert.match(warningCss, /\.cohort-warning-card\{--state:#ef4444;--state-dark:#991b1b/)
   assert.match(warningCss, /\.state-clear\{--state:#10b981;--state-dark:#047857/)
   assert.match(warningCss, /\.state-insufficient\{--state:#d69a31;--state-dark:#956215/)
@@ -57,22 +57,22 @@ test('model values retain green/neutral hues while input counts sit in the top p
   assert.match(template, /<RiskCohortProfile/)
   assert.match(template, /全群估计统计概览/)
   assert.match(template, /!row\.record\.input \? 'status-skipped' : row\.outcome && predictionHasValue\(row\.outcome\) \? 'status-estimated' : 'status-withheld'/)
-  assert.match(css, /\.stat-estimated strong,\.status-estimated\{color:#10B981\}/)
-  assert.match(css, /\.stat-withheld strong,\.status-withheld\{color:#B7790C\}/)
-  assert.match(css, /\.stat-skipped strong,\.status-skipped,\.stat-neutral strong,\.reason-list dd\{color:#64748B\}/)
+  assert.match(css, /\.stat-estimated strong,\.status-estimated\{color:#096961\}/)
+  assert.match(css, /\.stat-withheld strong,\.status-withheld\{color:#905800\}/)
+  assert.match(css, /\.stat-skipped strong,\.status-skipped,\.stat-neutral strong,\.reason-list dd\{color:#50687b\}/)
   assert(!/\.(?:stat-skipped|status-skipped)[^{]*\{[^}]*#(?:EF4444|FCA5A5)/i.test(css))
   assert.match(template, /仍纳入上方基本资料统计/)
   assert(!template.includes('全群数据质量与保留原因'))
 })
 
 test('white full-row warning merges ranking and a computed share beside a dashed internal divider', () => {
-  const main = template.split('<div class="results-grid">')[1].split('<section class="result-card all-records">')[0]
+  const main = template.split('<div class="results-grid">')[1].split('<section class="result-card all-records"')[0]
   assert.equal((main.match(/class="result-card /g) || []).length, 3)
   assert.equal((main.match(/<RiskCohortWarning\b/g) || []).length, 1)
   assert.match(main, /<RiskCohortWarning class="col-span-6"/)
   assert.equal((warningTemplate.match(/<article\b/g) || []).length, 1)
   assert.match(warningTemplate, /class="ranking-pane"/)
-  assert.match(warningTemplate, /<aside class="share-pane" aria-label="高危预警对象人群占比"/)
+  assert.match(warningTemplate, /<aside class="share-pane" aria-label="达到预警阈值的对象占比"/)
   assert.match(warningTemplate, /ref="shareRef"/)
   assert.match(warningTemplate, /按综合分达到当前阈值计算，不是患病率/)
   assert.match(warningCss, /grid-column:1\/-1/)
@@ -82,10 +82,10 @@ test('white full-row warning merges ranking and a computed share beside a dashed
   assert.match(css, /\.stat-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/)
   assert.match(css, /grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/)
   assert.match(css, /\.result-card\{background:white;/)
-  assert.match(css, /\.prototype-grid \.result-card\{border-color:#E2E8F0;background:#fff\}/)
-  assert.match(css, /\.prototype-empty\{[^}]*color:#94a3b8;[^}]*background:#f8fafc;/)
-  assert.match(template, /完整全群记录与排序/)
-  assert.match(template, /原图与功能边界（折叠保留/)
+  assert.doesNotMatch(css, /prototype-grid|prototype-empty/)
+  assert.match(template, /群体对象明细与排序/)
+  assert.doesNotMatch(template, /原图与功能边界|prototype-grid|prototype-empty/)
+  assert.doesNotMatch(warningTemplate, /特异性高危易感人群预警榜|高危预警对象人群占比/)
 })
 
 test('palette-only template classes and scoped CSS compile offline', () => {

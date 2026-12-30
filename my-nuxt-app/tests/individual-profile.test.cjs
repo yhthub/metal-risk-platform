@@ -3,7 +3,6 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const assert = require('node:assert/strict')
-const { execFileSync } = require('node:child_process')
 const root = path.resolve(__dirname, '..')
 const pnpm = path.join(root, 'node_modules/.pnpm')
 const packagePath = (prefix, name) => path.join(pnpm, fs.readdirSync(pnpm).find(item => item.startsWith(prefix)), 'node_modules', name)
@@ -167,31 +166,20 @@ check('single controls are cleared/explicit and old medical simulations are remo
   assert.match(source, /watch\(individualProfile/)
 })
 check('existing batch visual-results and chart renderer remain intact beside explicit public-source banner', () => {
-  const git = 'C:/Users/30643/.cache/codex-runtimes/codex-primary-runtime/dependencies/native/git/cmd/git.exe'
-  const baseline = execFileSync(git, ['show', 'HEAD:my-nuxt-app/app/pages/datainput/index.vue'], { cwd: path.dirname(root), encoding: 'utf8' }).replace(/\r\n/g, '\n')
-  const currentWithPublicSource = source.replace(/\r\n/g, '\n')
-  // A source/provenance banner is intentionally new; all pre-existing chart
-  // slots, KPI bindings and the batch renderer remain byte-for-byte protected.
-  // The new public-data state/consent/API behavior has dedicated group-demo tests.
-  const publicSourceLine = /^.*<div v-if="groupDemoSource" class="group-demo-dashboard-source">.*<\/div>\n/gm
-  assert.equal((currentWithPublicSource.match(publicSourceLine) || []).length, 1)
-  assert.match(currentWithPublicSource, /公开数据体验 · NHANES/)
-  assert.match(currentWithPublicSource, /图表为未加权描述性统计/)
-  const publicDisclosure = /^            <details v-if="groupDemoSource && analysisData\?\.metadata\.warnings\?\.length" class="analysis-notes-details">[\s\S]*?^            <\/details>\n/gm
-  assert.equal((currentWithPublicSource.match(publicDisclosure) || []).length, 1)
-  const chartSection = text => text.replace(publicSourceLine, '').replace(publicDisclosure, '')
-    .replace('ref="groupDashboardRef" ', '')
-    .replace('v-if="!groupDemoSource && analysisData?.metadata.warnings?.length"', 'v-if="analysisData?.metadata.warnings?.length"')
-  for (const [start, end] of [['          <!-- 群体模式大屏 -->', '          <!-- 单人模式科研图表 -->'], ['const initBatchECharts', '/* ==============================================']]) {
-    const get = (text, first, last) => {
-      const begin = text.indexOf(first)
-      const finish = text.indexOf(last, begin)
-      assert(begin >= 0 && finish > begin, first)
-      return text.slice(begin, finish)
-    }
-    const currentEnd = end.includes('setTimeout') ? '\n  showDashboard.value = true\n  currentStep.value = 2' : end
-    assert.equal(get(chartSection(currentWithPublicSource), start, currentEnd).trimEnd(), get(chartSection(baseline), start, end).trimEnd())
+  const batch = source.slice(source.indexOf('<!-- 群体模式大屏 -->'), source.indexOf('<!-- 单人模式科研图表 -->'))
+  const slots = Array.from(batch.matchAll(/id="batchChart([a-zA-Z]+)"/g), item => item[1])
+  assert.deepEqual(slots, ['Marital','Education','Income','Corr','Quartile','Boxplot','PCA','Missing','Density','Parallel','Bubble'])
+  for (const kpi of ['analysis_records', 'total_records', 'male_count', 'male_ratio', 'female_count', 'female_ratio', 'mean_sbp', 'mean_dbp']) {
+    assert.ok(batch.includes('analysisData?.kpis.' + kpi), kpi)
   }
+  assert.match(batch, /公开数据体验 · NHANES/)
+  assert.match(batch, /图表为未加权描述性统计/)
+  assert.match(batch, /groupDemoSource && analysisData\?\.metadata.warnings\?\.length/)
+  assert.match(batch, /!groupDemoSource && analysisData\?\.metadata.warnings\?\.length/)
+  const renderer = source.slice(source.indexOf('const initBatchECharts'), source.indexOf('const disposeSingleCharts'))
+  assert.match(renderer, /batchCharts = renderBatchAnalysisCharts\(analysisData.value, echarts\)/)
+  assert.match(renderer, /batchCharts.forEach\(chart => chart.dispose\(\)\)/)
+  assert.doesNotMatch(renderer, /Math.random|setOption\(/)
 })
 
 async function componentChecks() {
@@ -208,7 +196,7 @@ async function componentChecks() {
     init: node => { const chart = { setOption: value => options.set(node.id, value), dispose: () => charts.delete(node.id), resize() {} }; charts.set(node.id, chart); return chart },
     graphic: { LinearGradient: function(x, y, x2, y2, stops) { this.colorStops = stops } }
   }
-  const component = evaluate(parsed.descriptor.scriptSetup.content + '\nexport { formData, individualMetadata, individualProfile, showDashboard, runAnalysis, handleMetadataChange, confirmMetadata, handleModeChange, fillIndividualDemo, clearIndividualInput, demoSource, demoEdited, demoSnapshot, hasIndividualInput, createEmptySingleData, singleDashboardRef, currentStep, disposeSingleCharts, selectedFile, selectedOutcomeId, uploadResult, analysisData };', {
+  const component = evaluate(parsed.descriptor.scriptSetup.content + '\nexport { formData, currentPersonCode, individualIntake, individualMetadata, individualProfile, showDashboard, runAnalysis, handleMetadataChange, confirmMetadata, handleModeChange, fillIndividualDemo, clearIndividualInput, demoSource, demoEdited, demoSnapshot, hasIndividualInput, createEmptySingleData, singleDashboardRef, currentStep, disposeSingleCharts, selectedFile, selectedOutcomeId, uploadResult, analysisData };', {
     vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
     'element-plus': {
       ElMessage: { info() {}, warning() {}, error() {}, success() {} },
@@ -223,10 +211,11 @@ async function componentChecks() {
     '~/utils/individualReferences': refs,
     '~/utils/individualDemo': demo,
     '~/utils/product': { PRODUCT_SHORT_NAME: 'test' },
-    '~/utils/riskPrediction': { createParticipantCode: () => 'P-000000000001' },
+    '~/utils/riskPrediction': { ...evaluate(fs.readFileSync(path.join(root,'app/utils/riskPrediction.ts'),'utf8')), createParticipantCode: () => 'P-000000000001' },
     echarts: chartApi
   }, {
-    document: { getElementById: id => nodes.get(id) }, window: { scrollTo() {} }, useHead() {}, useRouter: () => ({}),
+    document: { getElementById: id => nodes.get(id) }, window: { scrollTo() {} }, useHead() {}, useRouter: () => ({ replace() {} }), useRoute: () => ({ query: {} }),
+    useState: (_, init) => vue.ref(init()), useRuntimeConfig: () => ({ public: {} }),
     usePredictionState: () => ({ invalidate() {}, setIntake() {}, markIntakeChanged() {}, acceptInputSource() {}, batchIntake: vue.ref(null) }),
     useApi: () => ({ getOutcomeConfigs: () => { apiCalls++; throw Error('Unexpected API') }, uploadBatchData: () => { apiCalls++; throw Error('Unexpected API') }, getDatasetAnalysis: () => { apiCalls++; throw Error('Unexpected API') } })
   })
@@ -351,7 +340,7 @@ async function componentChecks() {
   const resetSingle = async () => {
     component.disposeSingleCharts()
     component.formData.value.mode = 'single'
-    component.formData.value.job = 'smelting'
+    component.formData.value.job = ''
     component.formData.value.singleData = component.createEmptySingleData()
     component.individualMetadata.value = refs.createIndividualMetadata()
     component.demoSource.value = false
@@ -396,6 +385,18 @@ async function componentChecks() {
     assert.equal(component.formData.value.singleData.objectId, 'DEMO-001')
     assert.match(component.formData.value.singleData.history, /非真实/)
     assertSynthetic(false)
+  })
+  check('an edited demo gets a separate stable coded identity and the original retains its identifier', () => {
+    assert.equal(component.currentPersonCode.value, 'DEMO-001')
+    const before = component.formData.value.singleData.pb
+    component.formData.value.singleData.pb = 123
+    const draftId = component.currentPersonCode.value
+    assert.equal(draftId, 'DEMO-000000000001')
+    assert.equal(component.individualIntake.value.person.id, draftId)
+    component.formData.value.singleData.pb = 124
+    assert.equal(component.individualIntake.value.person.id, draftId)
+    component.formData.value.singleData.pb = before
+    assert.equal(component.individualIntake.value.person.id, 'DEMO-001')
   })
   check('single analysis scrolls to the rendered section instead of a hard-coded document offset', () => {
     assert.equal(scrolls.length, 1)

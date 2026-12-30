@@ -1,30 +1,57 @@
 <template>
-  <div class="system-layout cleaning-page">
+  <div class="system-layout cleaning-page" :class="{ polished: clinicalPreview }">
     <Sidebar default-active="2-1" />
     <main class="main-content">
+      <WorkspaceHeader v-if="clinicalPreview" title="数据清洗">
+        <template #start>
+          <NuxtLink to="/workbench"><el-icon><ArrowLeft /></el-icon>工作台</NuxtLink>
+        </template>
+        <NuxtLink to="/datainput?mode=batch">返回群体数据导入<el-icon><TopRight /></el-icon></NuxtLink>
+      </WorkspaceHeader>
       <header class="page-header">
-        <NuxtLink to="/" class="home-link"><el-icon><ArrowLeft /></el-icon> 系统首页</NuxtLink>
+        <NuxtLink :to="clinicalPreview ? '/workbench' : '/'" class="home-link"><el-icon><ArrowLeft /></el-icon> {{ clinicalPreview ? '工作台' : '系统首页' }}</NuxtLink>
         <span class="header-divider">/</span><h1>数据清洗与格式转换</h1>
-        <NuxtLink to="/datainput" class="return-link">返回群体数据导入 <span>↗</span></NuxtLink>
+        <NuxtLink to="/datainput?mode=batch" class="return-link">返回群体数据导入 <span>↗</span></NuxtLink>
       </header>
 
       <div class="page-container">
         <section class="page-intro">
-          <div><span class="eyebrow">DATA PIPELINE · FORMAT WORKSPACE</span><h2>让原始表格，进入规范的数据流程</h2><p>上传 → 选择字段与清洗规则 → 核对预览 → 下载。原文件不变，不自动补值或猜测医学单位。</p></div>
-          <div class="intro-badge"><el-icon><DocumentChecked /></el-icon><span>先预览，再下载<br /><small>每一步都有处理记录</small></span></div>
+          <div>
+            <h2>群体数据整理</h2>
+            <p>核对字段与单位，预览规则对数据的影响。只处理副本，保留原始记录。</p>
+          </div>
+          <ol class="cleaning-stages" aria-label="当前进度">
+            <li v-for="(text, index) in ['选择文件', '核对字段', '结果复核', '导出或导入']"
+                :key="text" :aria-current="cleanStep === index ? 'step' : undefined"
+                :class="{ passed: cleanStep > index }"><span>{{ cleanStep > index ? '✓' : index + 1 }}</span>{{ text }}</li>
+          </ol>
         </section>
 
         <section class="cleaning-demo-card" aria-label="数据清洗体验案例">
           <div class="demo-copy">
-            <img class="cleaning-art" :src="cleaningIllustration" data-platform-art="data-cleaning" width="150" height="100" alt="" decoding="async">
-            <span class="demo-label"><el-icon><MagicStick /></el-icon> 体验案例</span><h3>没有准备文件？先用示例试一遍</h3><p>12 行合成数据，包含多余空格、重复记录和空白行。体验整理字段、清洗记录，再将 Excel 转为 CSV。</p><div class="demo-tags"><span>XLSX → CSV</span><span>可查看前后变化</span><span>不含真实个人数据</span></div></div>
-          <div class="demo-actions"><button type="button" class="primary-button" :disabled="busy || loadingSchema || !schema" @click="requestDemo"><el-icon v-if="demoLoading" class="is-loading"><Loading /></el-icon><el-icon v-else><MagicStick /></el-icon>{{ demoLoading ? '正在载入示例…' : '载入清洗示例' }}</button><a class="secondary-button demo-download" :href="demoFileUrl" download="数据清洗体验_合成示例.xlsx"><el-icon><Download /></el-icon>下载案例文件</a></div>
+            <ClinicalPaper v-if="clinicalPreview" variant="table" class="sort-art" />
+            <img v-else class="cleaning-art" :src="cleaningIllustration" data-platform-art="data-cleaning" width="150" height="100" alt="" decoding="async">
+            <span class="demo-label">合成样本 · 12 行</span>
+            <h3>从原始表格到群体分析</h3>
+            <p>处理重复记录、空行与多余空格。全流程示例另含合成 BMI，可用于后续风险分析。</p>
+          </div>
+          <div class="demo-actions">
+            <button type="button" class="primary-button" :disabled="busy || loadingSchema || !schema" @click="requestDemo(true)">
+              <el-icon v-if="demoLoading" class="is-loading"><Loading /></el-icon><el-icon v-else><DocumentChecked /></el-icon>
+              {{ demoLoading ? '正在载入示例…' : '载入全流程示例' }}
+            </button>
+            <button type="button" class="secondary-button" :disabled="busy || loadingSchema || !schema" @click="requestDemo()">载入清洗示例</button>
+            <div class="demo-files">
+              <a :href="extendedDemoUrl" download="群体全流程_合成示例.xlsx">下载全流程样本</a>
+              <a :href="demoFileUrl" download="数据清洗体验_合成示例.xlsx">下载清洗样本</a>
+            </div>
+          </div>
           <div v-if="demoReplaceRequested" class="demo-replace" role="alert"><p>载入示例将替换当前选择和预览，原文件不会被修改。</p><div><button type="button" class="secondary-button" @click="demoReplaceRequested = false">保留当前文件</button><button type="button" class="primary-button" @click="loadDemo">替换为示例</button></div></div>
           <p v-if="demoError" class="demo-error" role="alert">{{ demoError }}</p>
         </section>
 
-        <section class="panel source-panel">
-          <div class="section-heading"><div><span class="section-number">01</span><h3>上传原始数据</h3></div><span class="subtle">CSV / XLSX · 最大 {{ maxUploadMb }} MB · Excel 读取第一个工作表</span></div>
+        <section class="panel source-panel" :class="{ 'waiting-for-table': clinicalPreview && !sourceInfo }">
+          <div class="section-heading"><div><span class="section-number">01</span><h3>选择原始数据</h3></div><span class="subtle">CSV / XLSX · 最大 {{ maxUploadMb }} MB · Excel 读取第一个工作表</span></div>
           <div class="source-upload-row">
             <label class="upload-zone" :class="{ disabled: busy }" for="cleaning-source-file">
               <el-icon><UploadFilled /></el-icon><span><strong>{{ sourceInfo ? '原始数据文件已载入' : '选择原始数据文件' }}</strong><small>{{ sourceInfo ? '可重新选择文件，原预览将被清除' : '表头放在第一行；一行代表一名受试者或一条记录' }}</small></span>
@@ -34,7 +61,7 @@
             <div class="source-stats"><div><span>原始数据行</span><strong>{{ sourceInfo ? formatCount(sourceInfo.total_rows) : '—' }}</strong></div><div><span>原始字段列</span><strong>{{ sourceInfo ? sourceInfo.columns.length : '—' }}</strong></div></div>
           </div>
           <p class="privacy-note">已识别的姓名字段会按原始行转为编号。上传前请移除备注、列标题等自由文本中的个人信息。旧版 XLS 请先另存为 XLSX。</p>
-          <div v-if="demoActive" class="demo-loaded-note" role="status"><strong>已载入合成示例 · 可以开始体验</strong><p>已选好去除空格、删除空白行和完全重复行。按预设规则预览后，12 行 / 21 列将整理为 10 行 / 20 个系统字段；你也可以修改规则或切换自定义格式。</p><details><summary>示例说明与操作提示</summary><p>所有记录均为人工构造，不是真实受试者。字段按本页所列的血液样本、单位和 NHANES 分类编码设置；表头有空格，附带一列演示备注。系统格式只保留已映射字段，不填补缺失值。</p><p>点击“一键清洗并预览”，查看处理记录；阅读字段口径后勾选确认项，即可下载 CSV。若下载原始案例后手动上传，请自行勾选“删除完全重复的输出行”。</p></details></div>
+          <div v-if="demoActive" class="demo-loaded-note" role="status"><strong>已载入合成示例</strong><p>已选好去除空格、删除空白行和完全重复行。按预设规则预览后，{{ extendedDemoActive ? '12 行 / 22 列将整理为 10 行 / 21 个系统字段，包含合成 BMI' : '12 行 / 21 列将整理为 10 行 / 20 个系统字段，不含 BMI' }}；你也可以修改规则或切换自定义格式。</p><details><summary>示例说明与操作提示</summary><p>所有记录均为人工构造，不是真实受试者。字段按本页所列的血液样本、单位和 NHANES 分类编码设置；表头有空格，附带一列演示备注。系统格式只保留已映射字段，不填补缺失值。</p><p>点击“一键清洗并预览”，查看处理记录；阅读字段口径后勾选确认项，即可下载 CSV 或转入群体分析。若下载原始案例后手动上传，请自行勾选“删除完全重复的输出行”。</p></details></div>
           <el-alert v-if="sourceError" :title="sourceError" type="error" :closable="false" show-icon />
           <div v-if="sourceInfo?.warnings?.length" class="notice-list"><p v-for="(warning, index) in sourceInfo.warnings" :key="index">{{ warning }}</p></div>
           <details v-if="sourceInfo" class="preview-details"><summary>查看原始数据预览 <span>前 {{ sourcePreviewRows.length }} 行，身份字段已按编号展示</span></summary>
@@ -42,7 +69,7 @@
           </details>
         </section>
 
-        <div class="workspace-grid">
+        <div class="workspace-grid" v-if="sourceInfo || schemaError || loadingSchema">
           <section class="panel rules-panel">
             <div class="section-heading"><div><span class="section-number">02</span><h3>配置输出与清洗规则</h3></div></div>
             <fieldset :disabled="busy || !sourceInfo" class="rules-fieldset">
@@ -50,9 +77,14 @@
               <div v-if="mode === 'system'" class="format-description"><strong>{{ schema?.name || '血压（连续结局）系统格式' }}</strong><p>将原始列映射为系统标准字段。只有完全相同的字段名会自动匹配；其他字段需要手动选择。缺失的字段不会被伪造或自动填充。</p></div>
               <div v-else class="format-description"><strong>保留需要的数据，按自己的列名导出</strong><p>勾选要保留的列，调整输出列名；可按原始行号截取或添加筛选条件。自定义文件不一定满足群体导入要求。</p></div>
 
-              <div v-if="mode === 'system' && schema" class="mapping-toolbar"><span>必需字段 {{ mappedRequiredCount }} / {{ requiredFieldCount }} 已映射</span><button type="button" class="text-button" @click="restoreExactMappings">重新匹配同名列</button></div>
+              <div v-if="mode === 'system' && sourceInfo && schema" class="mapping-status">
+                <span v-if="systemMappings.BMX_J__BMXBMI">已保留 BMI 列。风险分析还要求 SEQN 为唯一的正整数编号，请使用脱敏编号并核对检测口径。</span>
+                <span v-else>如需继续风险分析，请映射体质指数 BMI。缺少此列时可做群体描述性分析。</span>
+              </div>
+              <div v-if="mode === 'system' && schema" class="mapping-toolbar"><span>必需字段 {{ mappedRequiredCount }} / {{ requiredFieldCount }} 已映射</span><button type="button" class="text-button" :aria-pressed="unmappedOnly" @click="unmappedOnly = !unmappedOnly">{{ unmappedOnly ? '查看全部字段' : '只看待匹配项' }}</button>
+                <button type="button" class="text-button" @click="restoreExactMappings">重新匹配同名列</button></div>
               <div v-if="mode === 'system' && schema" class="table-scroll mapping-scroll" tabindex="0" aria-label="系统字段映射">
-                <table class="mapping-table"><thead><tr><th>系统字段 / 口径</th><th>对应的原始列</th></tr></thead><tbody><tr v-for="field in schema.fields" :key="field.column"><td><span class="field-label">{{ field.label }} <span v-if="field.required" class="required-mark">必需</span><span v-else class="optional-mark">可选</span></span><code>{{ field.column }}</code><small v-if="field.unit">{{ field.unit }}</small></td><td><select v-model="systemMappings[field.column]" :aria-label="`${field.label}对应原始列`"><option value="">{{ field.required ? '请选择原始列（尚未映射）' : '不导出此可选字段' }}</option><option v-for="column in sourceInfo?.columns || []" :key="column" :value="column">{{ column }}</option></select></td></tr></tbody></table>
+                <table class="mapping-table"><caption v-if="unmappedOnly && !visibleMappings.length">必需字段已全部匹配，可切换查看全部字段。</caption><thead><tr><th>系统字段 / 口径</th><th>对应的原始列</th></tr></thead><tbody><tr v-for="field in visibleMappings" :key="field.column"><td><span class="field-label">{{ field.label }} <span v-if="field.required" class="required-mark">必需</span><span v-else class="optional-mark">可选</span></span><code>{{ field.column }}</code><small v-if="field.unit">{{ field.unit }}</small></td><td><select v-model="systemMappings[field.column]" :aria-label="`${field.label}对应原始列`"><option value="">{{ field.required ? '请选择原始列（尚未映射）' : '不导出此可选字段' }}</option><option v-for="column in sourceInfo?.columns || []" :key="column" :value="column">{{ column }}</option></select></td></tr></tbody></table>
               </div>
               <div v-if="mode === 'custom'" class="custom-columns"><div class="mapping-toolbar"><span>{{ selectedCustomCount }} / {{ customColumns.length }} 列已选择</span><div><button type="button" class="text-button" @click="setAllColumns(true)">全选</button><button type="button" class="text-button" @click="setAllColumns(false)">取消全选</button></div></div><div class="table-scroll mapping-scroll" tabindex="0" aria-label="自定义输出字段"><table class="mapping-table"><thead><tr><th>保留原始列</th><th>输出列名</th></tr></thead><tbody><tr v-for="column in customColumns" :key="column.source"><td><label class="checkbox-row"><input v-model="column.selected" type="checkbox" /><span>{{ column.source }}</span></label></td><td><input v-model="column.target" type="text" :disabled="!column.selected" :aria-label="`${column.source}输出列名`" /></td></tr></tbody></table></div></div>
 
@@ -65,18 +97,24 @@
           </section>
 
           <aside class="action-column">
-            <section class="panel action-panel"><span class="eyebrow">READY TO REVIEW</span><h3>核对后，生成规范文件</h3><p>{{ mode === 'system' ? '系统格式需要完整字段映射和明确的口径确认。仍可先预览，查看缺少哪些字段。' : '自定义输出可保留所需列和行；下载前请核对列名、筛选与处理记录。' }}</p><div class="action-summary"><span>输出方式<strong>{{ mode === 'system' ? '系统导入格式' : '自定义格式' }}</strong></span><span>预计输出列<strong>{{ outputColumnCount }} 列</strong></span><span>缺失值处理<strong>保留，不自动补值</strong></span></div><button type="button" class="primary-button" :disabled="!canPreview" @click="runCleaning"><el-icon v-if="previewing" class="is-loading"><Loading /></el-icon><el-icon v-else><MagicStick /></el-icon>{{ previewing ? '正在清洗与预览…' : '一键清洗并预览' }}</button><p class="action-footnote">只处理当前所选文件，原文件不被覆盖。</p><p v-if="!sourceInfo" class="action-status">请先上传原始数据。</p><p v-else-if="!outputColumnCount" class="action-status">请至少选择一个输出字段。</p></section>
-            <section class="panel help-panel"><h4>当前系统格式说明</h4><p v-if="loadingSchema">正在读取后端字段规范…</p><template v-else-if="schema"><p>一行一名受试者。表头包含 {{ requiredFieldCount }} 个必需字段；可选字段按需映射。</p><ul><li v-for="(note, index) in schema.notes || []" :key="index">{{ note }}</li></ul></template><p v-if="schemaError" class="error-text">{{ schemaError }}</p><button v-if="schemaError" type="button" class="text-button" :disabled="busy" @click="loadSchema">重新读取字段规范</button><NuxtLink to="/datainput" class="help-link">查看群体导入与分析入口 ↗</NuxtLink></section>
+            <section class="panel action-panel"><span class="eyebrow">处理设置</span><h3>核对清洗规则</h3><p>{{ mode === 'system' ? '系统格式需要完整字段映射和明确的口径确认。仍可先预览，查看缺少哪些字段。' : '自定义输出可保留所需列和行；下载前请核对列名、筛选与处理记录。' }}</p><div class="action-summary"><span>输出方式<strong>{{ mode === 'system' ? '系统导入格式' : '自定义格式' }}</strong></span><span>预计输出列<strong>{{ outputColumnCount }} 列</strong></span><span>缺失值处理<strong>保留，不自动补值</strong></span></div><button type="button" class="primary-button" :disabled="!canPreview" @click="runCleaning"><el-icon v-if="previewing" class="is-loading"><Loading /></el-icon><el-icon v-else><MagicStick /></el-icon>{{ previewing ? '正在清洗与预览…' : '一键清洗并预览' }}</button><p class="action-footnote">只处理当前所选文件，原文件不被覆盖。</p><p v-if="!sourceInfo" class="action-status">请先上传原始数据。</p><p v-else-if="!outputColumnCount" class="action-status">请至少选择一个输出字段。</p></section>
+            <section class="panel help-panel"><details :open="!!schemaError"><summary>字段口径与导入规则</summary><p v-if="loadingSchema">正在读取字段规范…</p><template v-else-if="schema"><p>一行一名受试者。表头包含 {{ requiredFieldCount }} 个必需字段；可选字段按需映射。</p><ul><li v-for="(note, index) in schema.notes || []" :key="index">{{ note }}</li></ul></template><p v-if="schemaError" class="error-text">{{ schemaError }}</p><button v-if="schemaError" type="button" class="text-button" :disabled="busy" @click="loadSchema">重新读取字段规范</button><NuxtLink to="/datainput?mode=batch" class="help-link">查看群体导入与分析入口 ↗</NuxtLink></details></section>
           </aside>
         </div>
 
         <el-alert v-if="processError" class="process-alert" :title="processError" type="error" :closable="false" show-icon />
         <section v-if="result" ref="resultSectionRef" class="panel result-panel" aria-live="polite">
-          <div class="section-heading"><div><span class="section-number">03</span><h3>清洗结果与下载</h3></div><button type="button" class="primary-button download-button" :disabled="!canDownload" @click="downloadResult"><el-icon><Download /></el-icon>{{ downloading ? '生成文件中…' : '下载清洗后的 CSV' }}</button></div>
+          <div class="section-heading"><div><span class="section-number">03</span><h3>清洗结果复核</h3></div>
+            <div class="clean-result-actions">
+              <button type="button" class="secondary-button download-button" :disabled="!canDownload" @click="downloadResult()"><el-icon><Download /></el-icon>{{ downloading ? '生成文件中…' : '下载清洗后的 CSV' }}</button>
+              <button v-if="mode === 'system'" type="button" class="primary-button" :disabled="!canTransfer" @click="downloadResult(true)">转入群体分析 →</button>
+            </div>
+          </div>
+          <p v-if="mode === 'system'" class="handoff-note">{{ canTransfer ? '转入后请在群体页确认导入。刷新页面会清除待导入文件。' : transferReason }}</p>
           <div class="result-stats"><div><span>原始记录</span><strong>{{ formatCount(sourceInfo.total_rows) }} <small>行</small></strong></div><div><span>清洗后记录</span><strong>{{ formatCount(result.total_rows) }} <small>行</small></strong></div><div><span>输出字段</span><strong>{{ result.columns.length }} <small>列</small></strong></div><div><span>格式状态</span><strong class="status-text" :class="{ ready: mode === 'system' && result.system_ready }">{{ mode === 'custom' ? '自定义输出' : result.system_ready ? '结构与口径已确认' : '尚不满足系统导入' }}</strong></div></div>
           <el-alert v-if="mode === 'system' && result.missing_required_columns?.length" :title="`缺少 ${result.missing_required_columns.length} 个必需字段，请返回字段映射补充。`" type="warning" :closable="false" show-icon><div class="missing-columns"><code v-for="column in result.missing_required_columns" :key="column">{{ column }}</code></div></el-alert>
           <section v-if="mode === 'system'" class="recovery-panel" aria-label="系统格式修复与确认">
-            <div class="recovery-heading"><div><h4>检查与整理后，再下载</h4><p>缺少必需列时请补充映射；删列或删行不能补齐字段，也不会自动确认测量口径。</p></div><button type="button" class="secondary-button" :disabled="busy || !!result.missing_required_columns?.length" @click="keepOnlyRequiredColumns">仅保留必需列并重新预览</button></div>
+            <div class="recovery-heading"><div><h4>字段及记录核对</h4><p>缺少必需列时请补充映射；删列或删行不能补齐字段，也不会自动确认测量口径。</p></div><button type="button" class="secondary-button" :disabled="busy || !!result.missing_required_columns?.length" @click="keepOnlyRequiredColumns">仅保留必需列并重新预览</button></div>
             <label class="checkbox-row result-semantic-confirm"><input type="checkbox" :checked="confirmSystemSemantics" :disabled="busy" @change="confirmAndRecheck" /><span>我已核对血液样本、列示单位与 NHANES 分类编码 <small>勾选后自动重新检查；未核对时请勿勾选。</small></span></label>
             <div v-if="result.row_quality?.checked" class="quality-summary"><div><span>已检查记录</span><strong>{{ formatCount(result.row_quality.checked_rows) }}</strong></div><div><span>满足所选规则</span><strong>{{ formatCount(result.row_quality.valid_rows) }}</strong></div><div><span>不满足所选规则</span><strong>{{ formatCount(result.row_quality.invalid_rows) }}</strong></div><div><span>本次已剔除</span><strong>{{ formatCount(result.row_quality.dropped_rows) }}</strong></div></div>
             <p v-if="result.row_quality && !result.row_quality.checked" class="warning-note">必需列尚未齐全，暂不能检查或剔除系统记录。请先完成字段映射。</p>
@@ -91,15 +129,15 @@
           <div class="table-scroll audit-scroll" tabindex="0" aria-label="处理记录，可横向滚动"><table class="audit-table"><thead><tr><th>处理步骤</th><th>处理前</th><th>处理后</th><th>移除行</th><th>处理说明</th></tr></thead><tbody><tr v-for="(entry, index) in result.audit || []" :key="index"><td>{{ auditLabel(entry.action) }}</td><td>{{ formatCount(entry.before) }}</td><td>{{ formatCount(entry.after) }}</td><td>{{ formatCount(entry.removed) }}</td><td :title="auditDetails(entry)">{{ auditDetails(entry) }}</td></tr></tbody></table></div>
           <p class="result-boundary">下载文件只完成格式和所选规则转换。回到群体导入后，系统仍会检查必需字段、有效血压读数和成人分析条件；格式通过不等于数据质量或分析有效性通过。</p>
         </section>
-        <footer class="page-footer">DATA PIPELINE · 原始输入保留，处理过程可核对</footer>
+        <footer class="page-footer">原始输入保留，处理过程可核对</footer>
       </div>
     </main>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, reactive, watch, onMounted, nextTick } from 'vue'
-import { ArrowLeft, UploadFilled, DocumentChecked, MagicStick, Loading, Download } from '@element-plus/icons-vue'
+import { computed, ref, reactive, watch, onMounted, onBeforeUnmount, onDeactivated, nextTick } from 'vue'
+import { ArrowLeft, TopRight, UploadFilled, DocumentChecked, MagicStick, Loading, Download } from '@element-plus/icons-vue'
 import cleaningIllustration from '~/assets/illustrations/workflow/table-cleaning.svg?no-inline'
 import { PRODUCT_SHORT_NAME } from '~/utils/product'
 
@@ -107,6 +145,13 @@ useHead({ title: `数据清洗与格式转换 · ${PRODUCT_SHORT_NAME}` })
 const api = useApi()
 const runtimeConfig = useRuntimeConfig()
 const demoFileUrl = `${runtimeConfig.app.baseURL.replace(/\/?$/, '/')}examples/cleaning_demo_synthetic.xlsx`
+const clinicalPreview = String(runtimeConfig.public?.clinicalPreview) === 'true'
+const router = useRouter()
+const cleanedHandoff = useState('risk-cleaned-handoff', () => null)
+const extendedDemoUrl = demoFileUrl.replace('.xlsx', '_bmi.xlsx')
+const extendedDemoActive = ref(false)
+const requestedExtendedDemo = ref(false)
+const unmappedOnly = ref(false)
 const demoLoading = ref(false)
 const demoActive = ref(false)
 const demoError = ref('')
@@ -137,6 +182,7 @@ const rowStart = ref(1)
 const rowEnd = ref('')
 const filters = ref([])
 const confirmSystemSemantics = ref(false)
+let pageGeneration = 0
 let inspectionGeneration = 0
 let processingGeneration = 0
 let filterGeneration = 0
@@ -172,10 +218,19 @@ const fingerprint = computed(() => `${sourceVersion.value}:${JSON.stringify(opti
 const resultFingerprint = ref('')
 const canPreview = computed(() => !!sourceInfo.value && !busy.value && outputColumnCount.value > 0 && (mode.value === 'custom' || !!schema.value))
 const canDownload = computed(() => !!result.value && resultFingerprint.value === fingerprint.value && !busy.value && result.value.total_rows > 0 && (mode.value === 'custom' || (result.value.system_ready && confirmSystemSemantics.value)))
+const cleanStep = computed(() => !sourceInfo.value ? 0 : !result.value ? 1 : canDownload.value ? 3 : 2)
+const visibleMappings = computed(() => (schema.value?.fields || []).filter(field =>
+  !unmappedOnly.value || (field.required && !systemMappings[field.column])))
+const canTransfer = computed(() => mode.value === 'system' && canDownload.value)
+const transferReason = computed(() => {
+  if (busy.value) return '正在生成文件…'
+  if (!confirmSystemSemantics.value) return '核对下方字段口径并勾选确认后，方可导出或转入群体分析。'
+  return '请按下方提示检查缺失字段或不合格记录。'
+})
 const hasInvalidSystemRows = computed(() => mode.value === 'system' && result.value?.row_quality?.checked && result.value.row_quality.invalid_rows > (result.value.row_quality.dropped_rows || 0) && !result.value.missing_required_columns?.length)
 
 // A confirmation applies to the selected measurement/coding fields, not a future mapping.
-watch(() => JSON.stringify((schema.value?.fields || []).filter(field => field.required).map(field => [field.column, systemMappings[field.column] || ''])), () => {
+watch(() => JSON.stringify((schema.value?.fields || []).filter(field => field.required || field.column === 'BMX_J__BMXBMI').map(field => [field.column, systemMappings[field.column] || ''])), () => {
   confirmSystemSemantics.value = false
 }, { flush: 'sync' })
 
@@ -214,9 +269,10 @@ async function selectSourceFile(event) {
   finally { event.target.value = '' }
 }
 
-function requestDemo() {
+function requestDemo(withBmi = false) {
   if (busy.value || loadingSchema.value || !schema.value) return
   demoError.value = ''
+  requestedExtendedDemo.value = withBmi
   if (sourceInfo.value) { demoReplaceRequested.value = true; return }
   void loadDemo()
 }
@@ -224,17 +280,22 @@ function requestDemo() {
 async function loadDemo() {
   if (busy.value || loadingSchema.value || !schema.value) return
   demoReplaceRequested.value = false
+  const visit = pageGeneration
   demoLoading.value = true
   demoError.value = ''
   try {
-    const response = await fetch(demoFileUrl)
+    const withBmi = requestedExtendedDemo.value
+    const response = await fetch(withBmi ? extendedDemoUrl : demoFileUrl)
     if (!response.ok) throw new Error('demo download failed')
     const blob = await response.blob()
+    if (visit !== pageGeneration) return
     if (!blob.size || blob.size > maxUploadMb.value * 1024 * 1024) throw new Error('invalid demo file')
-    const file = new File([blob], '数据清洗体验_合成示例.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    const file = new File([blob], withBmi ? '群体全流程_合成示例.xlsx' : '数据清洗体验_合成示例.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
     await inspectSourceFile(file, true)
-  } catch { demoError.value = '示例暂时无法载入，请稍后重试，也可以下载案例后手动上传。' }
-  finally { demoLoading.value = false }
+    if (visit !== pageGeneration) return
+    extendedDemoActive.value = withBmi && demoActive.value
+  } catch { if (visit === pageGeneration) demoError.value = '示例暂时无法载入，请稍后重试，也可以下载案例后手动上传。' }
+  finally { if (visit === pageGeneration) demoLoading.value = false }
 }
 
 async function inspectSourceFile(selected, isDemo = false) {
@@ -244,6 +305,8 @@ async function inspectSourceFile(selected, isDemo = false) {
   sourceInfo.value = null
   sourceError.value = ''
   demoActive.value = false
+  extendedDemoActive.value = false
+  unmappedOnly.value = false
   demoError.value = ''
   demoReplaceRequested.value = false
   mode.value = 'system'
@@ -325,6 +388,7 @@ async function runCleaning() {
   const capturedFingerprint = fingerprint.value
   const capturedOptions = JSON.parse(JSON.stringify(options.value))
   const capturedFile = sourceFile.value
+  const visit = pageGeneration
   const generation = ++processingGeneration
   previewing.value = true
   try {
@@ -336,14 +400,15 @@ async function runCleaning() {
     await nextTick()
     resultSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch { if (generation === processingGeneration) processError.value = '清洗请求失败，请检查后端连接。' }
-  finally { previewing.value = false }
+  finally { if (visit === pageGeneration) previewing.value = false }
 }
 
-async function downloadResult() {
-  if (!canDownload.value) return
+async function downloadResult(transfer = false) {
+  if (!canDownload.value || (transfer && !canTransfer.value)) return
   const capturedFingerprint = fingerprint.value
   const capturedOptions = JSON.parse(JSON.stringify(options.value))
   const capturedFile = sourceFile.value
+  const visit = pageGeneration
   const generation = processingGeneration
   downloading.value = true
   processError.value = ''
@@ -352,6 +417,21 @@ async function downloadResult() {
     if (generation !== processingGeneration || capturedFingerprint !== fingerprint.value) return
     if (!response.success) { processError.value = response.error || '下载文件生成失败。'; return }
     if (!(response.data instanceof Blob)) { processError.value = '下载响应不是文件，请检查后端。'; return }
+    if (transfer) {
+      if (!response.data.size || response.data.size > maxUploadMb.value * 1024 * 1024) {
+        processError.value = '导出表格为空或超出群体导入上限，请调整行列范围后重试。'
+        return
+      }
+      const file = new File([response.data], 'cleaned_system.csv', { type: 'text/csv' })
+      cleanedHandoff.value = { file, rows: result.value.total_rows, synthetic: demoActive.value }
+      try {
+        const failed = await router.push('/datainput?mode=batch&from=cleaning')
+        if (!failed) return
+      } catch { /* Keep the reviewed data available for a retry or manual download. */ }
+      cleanedHandoff.value = null
+      processError.value = '未能转入群体分析，请重试或下载 CSV 后手动导入。'
+      return
+    }
     const url = URL.createObjectURL(response.data)
     const link = document.createElement('a')
     link.href = url
@@ -362,7 +442,7 @@ async function downloadResult() {
     // Keep the object URL alive long enough for the browser download to start.
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch { if (generation === processingGeneration) processError.value = '下载请求失败，请稍后重试。' }
-  finally { downloading.value = false }
+  finally { if (visit === pageGeneration) downloading.value = false }
 }
 
 function displayCell(value) { return value === '' || value === null || value === undefined ? '—' : String(value) }
@@ -381,6 +461,18 @@ function auditDetails(entry) {
   if (entry.row_start) return `原始第 ${entry.row_start} 行至 ${entry.row_end || '末行'}`
   return '—'
 }
+// The page is kept alive. Late work must not redirect or download after navigation.
+function suspendCleaning() {
+  pageGeneration++
+  inspectionGeneration++
+  processingGeneration++
+  inspecting.value = false
+  previewing.value = false
+  downloading.value = false
+  demoLoading.value = false
+}
+onDeactivated(suspendCleaning)
+onBeforeUnmount(suspendCleaning)
 onMounted(loadSchema)
 </script>
 
@@ -670,4 +762,108 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .result-stats, .quality-summary { gap: 14px 10px; }
 }
 
+/* Review steps and the handoff are deliberately separate from the rules table. */
+.cleaning-page { color:#122f47; background:#f4f7fa; }
+.page-header { min-height:60px; padding-block:12px; border-color:#dce5eb; }
+.page-header h1 { font-size:16px; }
+.page-intro { flex-wrap:wrap; margin:0 0 20px; gap:14px; }
+.page-intro h2 { margin:0 0 5px; font-weight:700; }
+.cleaning-stages { padding:0; display:flex; list-style:none; margin:0; gap:20px; flex-wrap:wrap; }
+.cleaning-stages li { display:flex; align-items:center; gap:6px; color:#526577; font-size:13px; }
+.cleaning-stages li span { border-radius:50%; width:23px; height:23px; background:white; border:1px solid #c9d8e1; display:grid; place-items:center; font-variant-numeric:tabular-nums; }
+.cleaning-stages .passed { color:#096961; }
+.cleaning-stages .passed span { border-color:#b9dacf; background:#e7f4ef; }
+.cleaning-stages [aria-current] { color:#2057ac; font-weight:650; }
+.cleaning-stages [aria-current] span { background:#2057ac; color:white; border-color:#2057ac; }
+.panel,.cleaning-demo-card { border:1px solid #dce5eb; box-shadow:0 2px 6px rgb(18 47 71 / 3%); border-radius:13px; }
+.cleaning-demo-card { margin-bottom:16px; background:#eff6fb; }
+.demo-label { color:#2057ac; }
+.demo-files { display:flex; gap:10px 16px; flex-wrap:wrap; justify-content:center; }
+.demo-files a { font-size:13px; color:#2057ac; padding:4px 0; text-decoration:underline; text-underline-offset:4px; }
+.demo-actions .secondary-button,.clean-result-actions .secondary-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; font-weight:600; min-height:40px; background:white; }
+.primary-button { background:#2057ac; }
+.primary-button:enabled:hover { background:#19498f; }
+.mapping-status,.handoff-note { background:#edf6f4; color:#096961; padding:11px 14px; border-radius:7px; font-size:13px; line-height:1.6; margin:0 0 14px; }
+.mapping-toolbar { flex-wrap:wrap; gap:10px; }
+.mapping-toolbar>span { margin-right:auto; }
+.mapping-table caption { padding:14px; caption-side:bottom; }
+.clean-result-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.clean-result-actions .primary-button { width:auto; background:#096961; }
+.help-panel summary { cursor:pointer; font-size:14px; color:#2057ac; font-weight:650; }
+.panel .action-status { color:#845117; }
+.result-panel { scroll-margin-top:80px; }
+.cleaning-page :is(button, a, select, input, summary):focus-visible { outline:3px solid #286ac0; outline-offset:3px; }
+@media(max-width:720px){
+  .cleaning-stages { width:100%; display:grid; grid-template-columns:repeat(4,1fr); gap:4px; }
+  .cleaning-stages li { flex-direction:column; font-size:12px; }
+  .clean-result-actions { display:grid; grid-template-columns:1fr; width:100%; }
+  .clean-result-actions button { width:100%; }
+  .action-column { display:flex; flex-direction:column; }
+  .page-header h1 { font-size:15px; }
+  .mapping-toolbar>span { width:100%; }
+  .demo-actions button { min-height:42px; }
+}
+
+.polished { color:var(--ink); background:var(--cloud); }
+.polished .page-container { max-width:1296px; }
+.polished .page-intro h2 { color:var(--ink); font-size:clamp(24px,2.2vw,31px); letter-spacing:-.045em; line-height:1.28; }
+.polished .page-intro p,.polished .demo-copy p { color:#536178; font-size:14px; line-height:1.8; }
+.polished .cleaning-stages li[aria-current] span { background:var(--blue); border-color:var(--blue); }
+.polished .panel,.polished .cleaning-demo-card { box-shadow:var(--paper-shadow); border:1px solid #e5ebf4; border-radius:20px; }
+.polished .cleaning-demo-card {
+  position:relative; overflow:hidden; gap:22px 36px; padding:30px clamp(24px,3vw,48px); margin-bottom:20px;
+  background:radial-gradient(ellipse 32% 130% at 9% 95%,#cce4ffac,transparent),linear-gradient(115deg,#e6efff,#f5f9ff 56%,white);
+}
+.polished .demo-copy { display:grid; grid-template-columns:minmax(92px,20%) auto; column-gap:clamp(16px,2vw,36px); align-items:center; }
+.polished .demo-copy .sort-art { grid-row:1 / 4; width:154px; justify-self:center; }
+.polished .demo-label { color:#1456cd; font-size:13px; align-self:end; }
+.polished .demo-copy h3 { font-size:clamp(19px,1.6vw,24px); font-weight:690; line-height:1.45; letter-spacing:-.03em; color:var(--ink); }
+.polished .demo-copy p { align-self:start; max-width:33em; }
+.polished .demo-actions button,.polished .upload-link { border-radius:12px; font-size:14px; }
+.polished .demo-actions .primary-button { background:var(--blue); box-shadow:0 4px 10px #165ae326; }
+.polished .demo-actions .primary-button:enabled:hover { background:#164dcc; }
+.polished .demo-files a { text-decoration:none; color:#52637f; }
+.polished .demo-files a:hover { text-decoration:underline; color:var(--blue); }
+.polished .section-heading h3 { font-weight:650; color:var(--ink); font-size:17px; }
+.polished .upload-zone { background:#f8faff; border-color:#c2d3ea; border-radius:16px; }
+.polished .upload-zone:hover { background:#f1f6ff; border-color:#669aff; }
+.waiting-for-table .source-stats { display:none; }
+.waiting-for-table .upload-zone { flex-direction:column; justify-content:center; text-align:center; padding:32px 12px; gap:12px; }
+.waiting-for-table .upload-zone > span:nth-child(2) { flex:0 1 auto; }
+.waiting-for-table .upload-zone > .el-icon { width:52px; height:52px; color:#2d72f4; background:linear-gradient(150deg,#fff,#edf3ff); border-radius:16px; box-shadow:0 4px 12px #375c9f10,inset 0 0 0 1px white; }
+.waiting-for-table .upload-zone strong { font-size:16px; font-weight:630; }
+.waiting-for-table .upload-zone small { font-size:13px; }
+.waiting-for-table .upload-link { font-weight:600; padding:9px 22px; color:#174baf; background:white; border:1px solid #d9e4f7; box-shadow:0 2px 5px #12345b08; }
+@media(max-width:1050px){
+  .polished .cleaning-demo-card { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .polished .demo-copy { grid-template-columns:minmax(70px,16%) auto; }
+  .polished .demo-copy p { max-width:none; }
+  .polished .demo-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .polished .demo-files { grid-column:1/-1; }
+}
+@media(max-width:640px){
+  .polished .cleaning-demo-card { padding:19px 16px 13px; margin-bottom:14px; }
+  .polished .demo-copy { grid-template-columns:1fr 60px; gap:4px; }
+  .polished .demo-copy .sort-art { grid-row:1/3; grid-column:2; }
+  .polished .demo-copy h3 { margin:0; font-size:18px; text-wrap:balance; }
+  .polished .demo-copy p { grid-column:1/-1; font-size:13px; }
+  .polished .demo-actions button { font-size:13px; padding:8px; width:100%; }
+  .polished .demo-actions button .el-icon { display:none; }
+  .waiting-for-table .upload-zone { padding:20px 10px; }
+  .waiting-for-table .upload-link { width:auto; margin:0; }
+}
+@media screen and (min-width:1025px){
+  .cleaning-page.polished{background:#f7f7f9;--ink:#212126}
+  .polished .page-header{display:contents}
+  .polished .page-header > :not(h1){display:none}
+  .polished .page-header h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .polished .main-content{scroll-padding-top:84px}
+  .polished .result-panel{scroll-margin-top:0}
+  .polished .action-column{top:92px}
+  .polished .demo-actions button{border-radius:24px}
+  .polished .demo-actions .primary-button{background:#23232b;box-shadow:none}
+  .polished .demo-actions .primary-button:enabled:hover{background:#373740}
+  .polished .demo-actions .secondary-button{color:#4a5062;border-color:#e4e5eb}
+  .polished .cleaning-demo-card{border-color:#eaeaf0;background:linear-gradient(115deg,#eaf1fe,#f7f9fe 42%,white)}
+}
 </style>

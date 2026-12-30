@@ -1,15 +1,28 @@
 <template>
-  <div class="system-layout">
+  <div class="system-layout risk-workspace" :class="{ 'analysis-preview': clinicalPreview }">
     <Sidebar :default-active="mode === 'batch' ? '3-2' : '3-1'" />
     <main class="main-content">
+      <WorkspaceHeader v-if="clinicalPreview" title="风险分析">
+        <template #start>
+          <button type="button" @click="goToDatainput"><el-icon><ArrowLeft /></el-icon>返回数据接入</button>
+        </template>
+        <button class="service-state" type="button" :class="{ online: serviceStatus?.ready }" :disabled="statusLoading || isReasoning" @click="refreshStatus" title="重新检查分析服务">
+          <span aria-hidden="true"></span>{{ serviceStateLabel }}<el-icon><Refresh /></el-icon>
+        </button>
+      </WorkspaceHeader>
       <header class="ep-header">
         <div class="nav-wrapper">
-          <div class="workspace-heading"><button type="button" class="back-link" @click="goToDatainput"><el-icon class="back-icon"><ArrowLeft /></el-icon><span class="back-text">返回数据接入</span></button><span class="divider">|</span><span class="page-title-top">风险分析</span></div>
-          <div class="ep-right-zone"><el-tag :type="serviceStatus?.ready ? 'success' : 'info'" effect="plain">{{ serviceStatus?.ready ? '分析服务可用' : '分析服务未就绪' }}</el-tag><div class="user-profile"><div class="avatar">Dr.</div><span>职业卫生评估员</span></div></div>
+          <div class="workspace-heading"><button type="button" class="back-link" @click="goToDatainput"><el-icon class="back-icon"><ArrowLeft /></el-icon><span class="back-text">返回数据接入</span></button><span class="divider">/</span><span class="page-title-top">风险分析</span></div>
+          <div class="ep-right-zone">
+            <button class="service-state" type="button" :class="{ online: serviceStatus?.ready }" :disabled="statusLoading || isReasoning" @click="refreshStatus" title="重新检查分析服务">
+              <span aria-hidden="true"></span>{{ serviceStateLabel }}
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9M20 3v6h-6"/></svg>
+            </button>
+          </div>
         </div>
       </header>
       <div class="page-container workflow-page-container">
-        <PipelineSteps :current="3" />
+        <PipelineSteps :current="3" :completed="completedStages" />
         <section v-if="planExperienceId !== null" class="plan-experience" :class="{ 'has-error': planExperienceStage === 'failed' }" aria-live="polite" aria-atomic="true">
           <div><strong>{{ planExperienceTitle }}</strong><p>{{ planExperienceStage === 'failed' ? planExperienceError : '使用已核验的公开样本完成真实风险分析，成功后进入方案推荐。' }}</p></div>
           <div class="plan-experience-actions">
@@ -17,57 +30,179 @@
             <el-button plain @click="cancelPlanFlow">取消体验</el-button>
           </div>
         </section>
-        <div class="data-source-banner">
-          <div class="ds-left"><span class="ds-label">当前评估对象 / 数据来源：</span><div class="file-chips"><el-tag size="large" effect="plain" round class="custom-tag" :closable="hasSource" @close="handleFileRemove"><el-icon><Document /></el-icon>{{ sourceName }}</el-tag></div></div>
-          <div class="ds-right"><el-button link type="primary" @click="goToDatainput">查看特征明细</el-button><el-button type="primary" plain @click="inputDialog = true">核对本次输入</el-button></div>
-        </div>
-        <div class="model-selector-card">
-          <div class="selector-content"><label class="s-label">分析模型：</label><div class="selector-actions"><el-select v-model="selectedModel" size="large" placeholder="选择模型" class="custom-el-select" style="width: 330px;" filterable><el-option v-for="model in availableModels" :key="model.id" :label="model.type + (model.disabled ? '（原型 · 未接入）' : '')" :value="model.id" :disabled="model.disabled" /></el-select><el-button type="primary" size="large" @click="startReasoning" :loading="isReasoning" :disabled="!serviceStatus?.ready || groupDemoLoading" class="run-btn">{{ isReasoning ? '正在分析…' : mode === 'batch' ? '运行全群体分析' : '运行单人分析' }}</el-button></div></div>
-        </div>
-        <div class="dashboard-controls">
-          <el-button-group><el-button :type="mode === 'individual' ? 'primary' : 'default'" @click="selectMode('individual')">单人分析</el-button><el-button :type="mode === 'batch' ? 'primary' : 'default'" @click="selectMode('batch')">群体分析</el-button></el-button-group>
-          <label>目标结局 <el-select v-model="selectedTarget" style="width: 205px"><el-option v-for="target in targetOptions" :key="target.value" :label="target.label" :value="target.value" /></el-select></label>
-          <el-button v-if="mode === 'batch' && showIndividualDetail" plain @click="closeIndividualDetail">关闭个人明细 · 返回群体概览</el-button>
-          <el-button v-if="mode === 'individual'" plain :loading="demoLoading" @click="fillDemo">一键合成示例</el-button>
-          <template v-else>
-            <el-button type="primary" plain :loading="groupDemoLoading && groupDemoVariant === 'standard'" :disabled="isReasoning || groupDemoLoading" @click="runPublicDemo">一键公开数据演示</el-button>
-            <el-button type="danger" plain :loading="groupDemoLoading && groupDemoVariant === 'warning'" :disabled="isReasoning || groupDemoLoading" @click="importGroupDemo('warning')">一键预警案例演示</el-button>
-          </template>
-          <span class="version-note">{{ serviceStatus?.model_version || '尚未连接模型' }}</span>
-        </div>
-        <p v-if="mode === 'batch'" class="demo-preset-note">两种演示复用同一批 NHANES 公开数据与真实模型：普通演示预设 80 分，预警案例预设 75 分，可在结果中调整。演示阈值不是临床界值，绿色不表示无健康风险。</p>
-        <section v-if="!isReasoning && (mode === 'batch' ? !!cohortResult : reasoningComplete)" class="result-next-step" aria-label="分析完成后的下一步">
-          <div class="result-next-step-copy">
-            <h3>风险分析已完成</h3>
-            <p>可查看当前指标的暴露路径与文献依据，或继续查看干预方案。</p>
+        <div class="assessment-heading">
+          <div><h1>{{ mode === 'batch' ? '群体风险分析' : '单人风险分析' }}</h1>
+            <p v-if="clinicalPreview">根据本次输入估计健康指标。结果供研究与专业复核，不代表患病概率或诊断。</p>
+            <p v-else>按当次数据估计健康指标，供研究与专业复核。结果不代表患病概率或诊断。</p>
           </div>
-          <div class="result-links">
-            <el-button plain size="large" @click="goToCausal">查看暴露路径与依据</el-button>
-            <el-button type="primary" size="large" @click="goToPlan">进入方案推荐 <span aria-hidden="true">→</span></el-button>
+          <div class="analysis-modes" role="group" aria-label="分析范围">
+            <button type="button" v-for="option in analysisModes" :key="option.id" :aria-pressed="mode === option.id"
+              :disabled="controlsBusy || planExperienceId !== null" @click="selectMode(option.id)">
+              <svg v-if="clinicalPreview && option.id === 'individual'" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.7" r="4"/><path d="M4.7 20c0-3.7 3.1-6 7.3-6s7.3 2.3 7.3 6"/></svg>
+              <svg v-else-if="clinicalPreview" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 19.7c0-3.4 2.7-5.6 6.5-5.6s6.5 2.2 6.5 5.6M15 4.6a3.6 3.6 0 0 1 0 6.9m2 2.7c2.8.6 4.5 2.4 4.5 5.4"/></svg>
+              {{ option.label }}
+            </button>
+          </div>
+        </div>
+
+        <section class="assessment-settings" :class="{ 'awaiting-source': !hasSource && !intakeNeedsTransfer }" aria-label="本次输入与分析设置">
+          <div class="source-line">
+            <div class="source-title">
+              <svg v-if="clinicalPreview" class="pulse-figure" viewBox="0 0 156 124" fill="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="risk-glass" x1="0" y1=".1" x2=".6" y2="1">
+                    <stop stop-color="#8ee1ff"/><stop offset=".42" stop-color="#448cf9"/><stop offset="1" stop-color="#1a54eb"/>
+                  </linearGradient>
+                  <linearGradient id="risk-light" x1=".3" y1=".1" x2=".75" y2="1">
+                    <stop stop-color="#fff" stop-opacity=".83"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/>
+                  </linearGradient>
+                </defs>
+                <g stroke="url(#risk-glass)" stroke-linecap="round">
+                  <circle cx="78" cy="62" r="54" opacity=".16" stroke-width="5"/>
+                  <circle cx="78" cy="62" r="45" opacity=".35" stroke-width="10"/>
+                  <path d="M30 88a54 54 0 0 1 89-61" stroke-width="5"/>
+                  <path d="M119 43a45 45 0 1 1-57-23" stroke-width="10"/>
+                </g>
+                <circle cx="78" cy="62" r="37" fill="url(#risk-glass)"/>
+                <circle cx="78" cy="62" r="36" stroke="url(#risk-light)" stroke-width="1.8"/>
+                <path d="M51 64h12l6-11 8 27 9-37 7 21h12" stroke="white" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="119" cy="27" r="6" fill="#2a78fc" stroke="#fff" stroke-width="2.5"/>
+                <circle cx="129" cy="86" r="4" fill="#6ee0d2"/>
+              </svg>
+              <img v-else data-platform-art="risk-assessment" :src="riskArt" alt="" width="82" height="56">
+              <div>
+                <span class="source-kind">{{ sourceKind }}</span>
+                <h2>{{ clinicalPreview && !hasSource && !intakeNeedsTransfer ? (mode === 'batch' ? '选择群体数据' : '添加单人记录') : sourceName }}</h2>
+                <p v-if="clinicalPreview && !hasSource && !intakeNeedsTransfer" class="input-prompt">{{ mode === 'batch' ? '请准备编号、年龄、性别、BMI 和全血铅、镉、总汞数据。' : '填写年龄、性别、BMI 和全血铅、镉、总汞的实测值。' }}</p>
+              </div>
+            </div>
+            <div class="source-actions">
+              <button v-if="hasSource && !intakeNeedsTransfer" type="button" class="quiet-link" :disabled="controlsBusy" @click="confirmInputRemoval">清除本次输入</button>
+              <el-button plain :class="{ 'source-primary': clinicalPreview && (intakeNeedsTransfer || (mode === 'batch' && !hasSource)) }" :disabled="controlsBusy" @click="goToDatainput">{{ intakeNeedsTransfer ? '返回提交最新数据' : mode === 'batch' ? '导入群体文件' : '单人数据录入' }}</el-button>
+              <el-button v-if="!intakeNeedsTransfer && (mode === 'individual' || hasSource)" plain type="primary" :disabled="controlsBusy" @click="inputDialog = true">
+                {{ hasSource ? '核对本次输入' : '直接填写指标' }}
+              </el-button>
+            </div>
+          </div>
+          <p v-if="intakeNeedsTransfer" class="source-warning">数据接入页有尚未提交的更改。请返回生成分析结果，再点击“进入风险分析”。</p>
+          <div v-else-if="hasSource" class="review-grid">
+            <div v-if="mode === 'individual'" class="review-cell">
+              <span>基本信息</span>
+              <strong>{{ profileBrief }}</strong>
+            </div>
+            <div v-for="item in reviewedMetals" :key="item.key" class="review-cell">
+              <span>{{ item.label }}</span><strong :class="{ pending: !item.confirmed }">{{ item.readout }}</strong>
+            </div>
+            <div class="review-cell"><span>输入状态</span>
+              <strong :class="inputsReady ? 'ready' : 'pending'">{{ inputsReady ? '已核对' : '需要核对' }}</strong>
+            </div>
+          </div>
+          <p v-else-if="!clinicalPreview" class="source-hint">{{ mode === 'batch' ? '导入包含编号、年龄、性别、BMI、全血铅、镉和总汞的标准表格，或使用下方公开样本。' : '录入年龄、性别、BMI 与全血铅、镉、总汞实测值，也可先使用下方合成示例。' }}</p>
+          <div class="run-settings">
+            <div class="model-range">
+              <span>分析范围</span><strong>{{ serviceStatus?.ready ? serviceStatus.estimate_target_count + ' 项可估计 / 共 ' + serviceStatus.target_count + ' 项' : '服务待核对' }}</strong>
+              <small v-if="serviceStatus?.model_version && !clinicalPreview">{{ serviceStatus.model_version }}</small>
+            </div>
+            <label class="analysis-target">重点查看
+              <el-select v-model="selectedTarget" :disabled="controlsBusy" aria-label="重点查看的指标" size="large">
+                <el-option v-for="target in targetOptions" :key="target.value" :label="target.label" :value="target.value" />
+              </el-select>
+            </label>
+            <el-button type="primary" size="large" :loading="isReasoning" :disabled="!serviceStatus?.ready || controlsBusy || intakeNeedsTransfer || (mode === 'batch' && !hasSource)" class="run-btn" @click="startReasoning">
+              {{ isReasoning ? '正在分析…' : hasSource && !inputsReady ? '核对输入后分析' : mode === 'batch' ? '运行全群体分析' : clinicalPreview && !hasSource ? '填写并分析' : '运行单人分析' }}
+              <svg v-if="clinicalPreview && !isReasoning" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h13m-5-5 5 5-5 5"/></svg>
+            </el-button>
+          </div>
+          <details class="scope-details">
+            <summary>指标范围与结果解读</summary>
+            <p v-if="clinicalPreview && serviceStatus?.model_version">模型版本　{{ serviceStatus.model_version }}</p>
+            <p>{{ PREDICTION_SCOPE_NOTE }}</p>
+            <p>{{ INTERVAL_NOTE }}</p>
+          </details>
+        </section>
+
+        <section v-if="!isReasoning && !cohortResult && !dashboard" class="sample-paths">
+          <div class="sample-option">
+            <svg v-if="clinicalPreview" class="route-art" viewBox="0 0 100 90" fill="none" aria-hidden="true">
+              <defs><linearGradient id="risk-folder" x1=".3" y1="0" x2=".8" y2="1"><stop stop-color="#9dcaff"/><stop offset="1" stop-color="#3c79f4"/></linearGradient></defs>
+              <rect x="20" y="15" width="54" height="64" rx="10" transform="rotate(-15 47 47)" fill="url(#risk-folder)"/>
+              <rect x="29" y="11" width="54" height="64" rx="10" transform="rotate(9 56 43)" fill="#e9f2ff" stroke="white" stroke-width="2"/>
+              <g transform="rotate(9 56 43)" stroke-linecap="round">
+                <path d="M41 25h27m-27 7h14" stroke="#93bcff" stroke-width="3.5"/>
+                <path d="M43 60v-8m9 8V44m9 16v-9m9 9V40" stroke="url(#risk-folder)" stroke-width="5.5"/>
+              </g>
+            </svg>
+            <h3>{{ mode === 'batch' ? '使用公开调查样本' : '使用合成示例' }}</h3>
+            <p v-if="clinicalPreview">{{ mode === 'batch' ? '两种体验均使用 20 人 NHANES 样本。批内预警线分别为 80 分和 75 分，可在结果中调整，不作诊断。' : '载入一份合成记录，核对后运行分析，了解各项指标的估计值和影响因素。' }}</p>
+            <p v-else-if="mode === 'batch'">20 人 NHANES 公开样本。两种演示使用同一数据，分别预设 80 分、75 分的相对预警阈值，可在结果中调整。阈值不具临床诊断含义。</p>
+            <p v-else>将合成测量记录填入本页。核对后点击“运行单人分析”，查看指标估计、输入响应与局部贡献。</p>
+            <div class="demo-actions">
+              <el-button v-if="mode === 'individual'" plain :loading="demoLoading" :disabled="controlsBusy" @click="fillDemo">载入合成示例</el-button>
+              <template v-else>
+                <el-button type="primary" plain :loading="groupDemoLoading && groupDemoVariant === 'standard'" :disabled="controlsBusy" @click="runPublicDemo">一键公开数据演示</el-button>
+                <el-button plain :loading="groupDemoLoading && groupDemoVariant === 'warning'" :disabled="controlsBusy" @click="importGroupDemo('warning')">一键预警案例演示</el-button>
+              </template>
+            </div>
+          </div>
+          <div v-if="clinicalPreview" class="sample-option archive-entry">
+            <svg class="route-art" viewBox="0 0 100 90" fill="none" aria-hidden="true">
+              <defs><linearGradient id="risk-report" x1=".2" y1="0" x2=".75" y2="1"><stop stop-color="#75dece"/><stop offset="1" stop-color="#139881"/></linearGradient></defs>
+              <g transform="rotate(8 49 46)">
+                <rect x="21" y="10" width="56" height="70" rx="11" fill="url(#risk-report)"/>
+                <rect x="26" y="16" width="46" height="58" rx="7" fill="#f0fdfa" stroke="#fff"/>
+                <rect x="36" y="6" width="26" height="14" rx="7" fill="#55cdb9" stroke="#ddfff8" stroke-width="2"/>
+                <path d="M33 42h7l4-7 5 12 5-17 5 12h6" stroke="#1ba991" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M34 55h28m-28 7h17" stroke="#a2e3d8" stroke-width="3.5" stroke-linecap="round"/>
+              </g>
+            </svg>
+            <h3>铅镉复合暴露 · 血压专项档案</h3>
+            <p>查看{{ mode === 'batch' ? '群体' : '单人' }}档案中的血压评估、干预依据和随访安排。档案独立保存，不使用本次输入。</p>
+            <NuxtLink :to="mode === 'batch' ? '/assessment?scope=group' : '/assessment'">查阅专项档案 <span aria-hidden="true">→</span></NuxtLink>
           </div>
         </section>
-        <el-alert class="scope-alert" type="info" :closable="false" title="测试版 · 当次指标估计，不是发病概率或临床诊断" :description="PREDICTION_SCOPE_NOTE" show-icon />
+        <section v-if="!isReasoning && (mode === 'batch' ? !!cohortResult : reasoningComplete)" ref="completionAnchor" class="result-next-step" aria-label="分析完成后的下一步">
+          <div class="result-next-step-copy">
+            <h3>{{ mode === 'batch' ? '群体分析完成' : '单人分析完成' }}</h3>
+            <div v-if="clinicalPreview && mode === 'batch' && cohortResult" class="outcome-brief" aria-live="polite">
+              <div><span>原表总人数</span><strong>{{ cohortResult.total_records }}<small> 人</small></strong></div>
+              <div><span>纳入模型</span><strong>{{ cohortResult.processed_records }}<small> 人</small></strong></div>
+              <div :class="{ attention: cohortResult.skipped_records > 0 }"><span>未进入模型</span><strong>{{ cohortResult.skipped_records }}<small> 人</small></strong></div>
+            </div>
+            <div v-else-if="clinicalPreview && mode === 'individual' && selectedEstimate && predictionHasValue(selectedEstimate)" class="outcome-brief" aria-live="polite">
+              <div><span>{{ selectedEstimate.label_zh }} · 模型估计</span><strong>{{ formatPredictionNumber(selectedEstimate.prediction) }}<small> {{ selectedEstimate.unit }}</small></strong></div>
+              <div><span>可估计指标</span><strong>{{ availableCount }}<small> / {{ dashboard?.prediction.results.length }} 项</small></strong></div>
+            </div>
+            <p v-else>{{ resultSummary }}</p>
+          </div>
+          <div class="result-links">
+            <el-button plain size="large" @click="goToReportPage">查看分析报告</el-button>
+            <el-button plain size="large" @click="goToCausal">查看暴露路径与依据</el-button>
+            <el-button type="primary" size="large" :disabled="!planReady" @click="goToPlan">进入方案推荐 <span aria-hidden="true">→</span></el-button>
+          </div>
+        </section>
         <el-alert v-if="serviceError || predictionError" class="scope-alert" type="error" :closable="false" :title="serviceError || predictionError" show-icon />
         <el-alert v-if="intakeNotice || demoNotice" class="scope-alert" type="info" :closable="false" :title="demoNotice || intakeNotice" />
         <details v-if="mode === 'batch' && batchIntake?.provenance?.id" class="demo-source-details">
-          <summary>公开演示来源：{{ batchIntake.provenance.title }} · {{ batchIntake.provenance.rows }}人（查看适用范围）</summary>
+          <summary>公开演示来源：{{ batchIntake.provenance.title }} · 查看适用范围</summary>
           <p>调查周期：{{ batchIntake.provenance.cycle }}。BMI 按同周期参与者编号关联原始身体测量数据；模型结果均在点击后计算。</p>
           <ul><li v-for="note in batchIntake.provenance.limitations" :key="note">{{ note }}</li></ul>
         </details>
+        <div ref="progressAnchor" class="risk-anchor"></div>
         <RiskAnalysisProgress v-if="isReasoning || requestLogs.length || reasoningComplete"
           class="gemini-thinking-container" :status="analysisProgressState" :entries="requestLogs"
           :scope="mode === 'batch' && !showIndividualDetail ? 'batch' : 'individual'" :error="predictionError"
           :request-duration-ms="requestDurationMs" />
-        <section v-if="mode === 'batch' && cohortResult" class="cohort-results">
+        <section v-if="mode === 'batch' && cohortResult" ref="cohortAnchor" class="cohort-results">
           <RiskCohortDashboard :result="cohortResult" :target="selectedTarget" :target-options="targetOptions" :warning-threshold="cohortWarningThreshold" @update:warning-threshold="cohortWarningThreshold = $event" @select-target="selectedTarget = $event" @inspect-person="inspectCohortPerson" />
-          <div class="bottom-action-bar cohort-action-bar"><el-button type="primary" @click="goToPlan">进入方案推荐</el-button><el-button type="success" plain :icon="Document" @click="goToReportPage">群体分析报告</el-button><el-button @click="downloadCompositeWarning">下载综合预警排序</el-button><el-button @click="downloadCohortSummary">下载全群汇总</el-button><el-button @click="downloadCohortRanking">下载所选结局排序</el-button><el-button @click="downloadAllCohortRecords">下载全部对象结果</el-button></div>
+          <div class="bottom-action-bar cohort-action-bar"><el-button type="primary" :disabled="!planReady" @click="goToPlan">进入方案推荐</el-button><el-button type="success" plain :icon="Document" @click="goToReportPage">群体分析报告</el-button><el-button @click="downloadCompositeWarning">下载综合预警排序</el-button><el-button @click="downloadCohortSummary">下载全群汇总</el-button><el-button @click="downloadCohortRanking">下载所选结局排序</el-button><el-button @click="downloadAllCohortRecords">下载全部对象结果</el-button></div>
         </section>
-        <div class="results-dashboard" v-if="(mode === 'individual' || showIndividualDetail) && reasoningComplete && !isReasoning">
-          <el-alert v-if="mode === 'batch'" class="scope-alert" type="warning" :closable="false" :title="'个人明细：以下所有曲线和贡献图仅属于' + selectedPersonCode + '，不能替代上方全群体统计。'" />
-          <div class="alert-conclusion-banner research-banner"><div class="a-icon"><el-icon><WarningFilled /></el-icon></div><div class="a-content"><h4>本次真实模型结果：<span>{{ charts?.label_zh }} · {{ selectedPersonCode }}</span></h4><p>共 {{ dashboard!.prediction.results.length }} 项结局，{{ availableCount }} 项提供探索性估计，其余暂不出值。下方图表反映指标估计、模型输入响应与局部贡献，不代表因果效应、安全阈值或职业病风险等级。</p></div></div>
+        <div ref="detailAnchor" class="results-dashboard" v-if="(mode === 'individual' || showIndividualDetail) && reasoningComplete && !isReasoning">
+          <div v-if="mode === 'batch'" class="detail-top"><h2>{{ selectedPersonCode }} · 个人明细</h2><el-button plain @click="closeIndividualDetail">关闭个人明细 · 返回群体概览</el-button></div>
+          <el-alert v-if="mode === 'batch'" class="scope-alert" type="warning" :closable="false" :title="'原始编号 ' + dashboard?.prediction.person_id + ' · 以下曲线与指标贡献仅对应 ' + selectedPersonCode + '，不能替代上方的全群体统计。'" />
+          <div class="alert-conclusion-banner research-banner"><div class="a-icon"><el-icon><WarningFilled /></el-icon></div><div class="a-content"><h4>本次指标估计 · <span>{{ charts?.label_zh }} · {{ selectedPersonCode }}</span></h4><p>共 {{ dashboard!.prediction.results.length }} 项结局，{{ availableCount }} 项提供探索性估计，其余暂不出值。下方图表反映指标估计、模型输入响应与局部贡献，不代表因果效应、安全阈值或职业病风险等级。</p></div></div>
           <section><div class="analysis-section-heading"><h3>单人健康指标分析</h3><p>基于本次输入展示指标估计、可估计结局覆盖和模型输入响应。</p></div>
           <div class="results-grid">
-            <div class="result-card col-span-4 border-danger">
+            <div class="result-card col-span-4">
               <div class="r-head"><div class="title-group"><h4>当前对象指标估计 <el-tag size="small" type="primary" effect="plain" round>{{ charts?.label_zh }}</el-tag></h4><span class="sub-desc">仅根据当前单人实际输入计算；保留原单位，不转为患病概率，也不作为全群体分析。</span></div></div>
               <div class="chart-frame"><div class="chart-box" ref="warningRankRef" style="height: 320px;"></div><div v-if="!rankOption" class="chart-empty">{{ selectedTargetReason }}</div></div>
             </div>
@@ -85,7 +220,7 @@
             </div>
             <div class="result-card col-span-2">
               <div class="r-head"><div class="title-group"><h4>多结局指标估计</h4><span class="sub-desc">点击切换目标；12项保留原单位与不足提示，不混为一个风险分数。</span></div></div>
-              <div class="disease-list actual-outcomes"><button class="d-item" :class="{ chosen: row.target === selectedTarget }" v-for="row in dashboard!.prediction.results" :key="row.target" @click="selectedTarget = row.target"><div class="d-info"><span class="d-name">{{ row.label_zh }}</span><span class="d-val">{{ predictionHasValue(row) ? formatPredictionNumber(row.prediction) + ' ' + row.unit : '暂不出值' }}</span></div><small>{{ predictionHasValue(row) ? '测试集MAE ' + formatPredictionNumber(row.test_metrics.MAE) + ' ' + row.unit : predictionReason(row) }}</small></button></div>
+              <div class="disease-list actual-outcomes"><button class="d-item" :aria-pressed="row.target === selectedTarget" :class="{ chosen: row.target === selectedTarget }" v-for="row in dashboard!.prediction.results" :key="row.target" @click="selectedTarget = row.target"><div class="d-info"><span class="d-name">{{ row.label_zh }}</span><span class="d-val">{{ predictionHasValue(row) ? formatPredictionNumber(row.prediction) + ' ' + row.unit : '暂不出值' }}</span></div><small>{{ predictionHasValue(row) ? '测试集MAE ' + formatPredictionNumber(row.test_metrics.MAE) + ' ' + row.unit : predictionReason(row) }}</small></button></div>
             </div>
             <div class="result-card col-span-3">
               <div class="r-head"><div class="title-group"><h4>双金属联合输入响应</h4><span class="sub-desc">全血铅 × 全血镉的实际模型网格；颜色仅表示估计值大小，不证明协同致病。</span></div></div>
@@ -98,29 +233,31 @@
             </div>
           </div>
           </section>
-          <el-alert v-if="dashboard!.prediction.warnings.length" type="info" :closable="false" :title="dashboard!.prediction.warnings.join('；')" />
+          <RiskAnalysisNotes v-if="dashboard?.prediction.warnings?.length" :warnings="dashboard.prediction.warnings" />
           <p class="chart-note">{{ INTERVAL_NOTE }}</p>
-          <div class="bottom-action-bar"><el-button type="success" size="large" plain :icon="Document" @click="goToReportPage" style="margin-right: 12px;">查看分析报告</el-button><el-button type="primary" size="large" class="final-run-btn" @click="goToPlan">进入方案推荐</el-button></div>
-        </div>
-        <div v-if="!isReasoning && !requestLogs.length && !cohortResult && !dashboard" class="risk-ready">
-          <img data-platform-art="risk-assessment" :src="riskArt" alt="" width="126" height="84">
-          <div>
-            <h2>{{ mode === 'batch' ? '准备群体分析' : '准备单人分析' }}</h2>
-            <p>{{ mode === 'batch' ? '核对导入文件后，点击「运行全群体分析」查看群体统计与个人明细。' : '核对本次输入后，点击「运行单人分析」查看指标估计和各项输入对估计值的贡献。' }}</p>
-          </div>
+          <div class="bottom-action-bar"><el-button type="success" size="large" plain :icon="Document" @click="goToReportPage">{{ mode === 'batch' ? '查看群体分析报告' : '查看分析报告' }}</el-button><el-button type="primary" size="large" class="final-run-btn" :disabled="!planReady" @click="goToPlan">{{ mode === 'batch' ? '进入群体方案推荐' : '进入方案推荐' }}</el-button></div>
         </div>
       </div>
-      <footer class="model-meta-footer"><div class="footer-container"><h4>预训练模型字典与说明 (Model Meta Information)</h4><div class="meta-grid"><div class="meta-item" v-for="model in availableModels" :key="model.id"><strong>{{ model.type }} <small>{{ model.disabled ? '原型 · 未接入' : '真实已训练' }}</small></strong><p>{{ model.disabled ? '保留独立功能原型，未在本页执行；不能作为本次结果依据。' : model.desc }}</p></div></div></div></footer>
     </main>
-    <el-dialog v-model="inputDialog" title="核对本次模型输入" width="min(850px, calc(100vw - 24px))" class="risk-input-dialog" destroy-on-close>
-      <p class="dialog-note">{{ mode === 'batch' ? '批次必须在数据工作台导入含BMI的真实NHANES格式；J周期原始列的铅单位固定为μg/dL，镉和总汞为μg/L（等价ng/mL）。在此核对全血样本、原始单位与分析物，不按列名替你确认。' : '年龄、性别、BMI和三种全血金属为必填。未知保持空，数值0仅用于实际测得为0的情况。' }}</p>
-      <div v-if="mode === 'individual'" class="input-grid"><label>对象编号<el-input :model-value="draft.person.id" readonly aria-description="由系统分配" /></label><label>年龄 / 岁<el-input v-model.number="draft.person.age" type="number" placeholder="18–80岁整数" /></label><label>生理性别<el-select v-model="draft.person.gender" placeholder="未确认" clearable @clear="draft.person.gender = null" @change="draft.person.gender_confirmed = false"><el-option label="女性" value="female" /><el-option label="男性" value="male" /></el-select></label><label>BMI / kg·m⁻²<el-input v-model.number="draft.person.bmi" type="number" /></label></div>
-      <el-checkbox class="input-confirmation" v-if="mode === 'individual'" v-model="draft.person.gender_confirmed" :disabled="!draft.person.gender">已明确核对性别，未沿用未经确认的默认值</el-checkbox>
-      <div class="dialog-metals"><section v-for="metal in METAL_FIELDS" :key="metal.key"><h4>{{ metal.label }}</h4><label v-if="mode === 'individual'">实测浓度<el-input v-model.number="draft.person[metal.key]" type="number" placeholder="缺测留空" /></label><label>样本<el-select v-model="draft.measurements[metal.key].sample" @change="draft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option label="全血" value="whole_blood" /><el-option label="血清（不适用）" value="serum" /><el-option label="尿样（不适用）" value="urine" /><el-option label="随机尿（不适用）" value="random_urine" /></el-select></label><label>原始单位<el-select v-model="draft.measurements[metal.key].unit" @change="draft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option v-for="unit in unitsFor(metal.key)" :key="unit" :value="unit" :label="unit.replace('ug', 'μg')" /></el-select></label><label>分析物<el-select v-model="draft.measurements[metal.key].analyte" @change="draft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option :label="metal.key === 'hg' ? '总汞（非甲基汞/无机汞）' : metal.key === 'pb' ? '铅' : '镉'" :value="metal.analyte" /><el-option label="其他（不适用）" value="other" /></el-select></label><el-checkbox v-model="draft.measurements[metal.key].confirmed">已核对样本、单位和分析物</el-checkbox></section></div>
-      <details v-if="mode === 'individual'" class="dialog-optional"><summary>可选个人因素（NHANES训练口径；不匹配则未知）</summary><div class="input-grid"><label>教育程度<el-select v-model="draft.covariates.education" placeholder="未知" clearable @clear="draft.covariates.education = null"><el-option v-for="item in EDUCATION_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>婚姻<el-select v-model="draft.covariates.marital" placeholder="未知" clearable @clear="draft.covariates.marital = null"><el-option v-for="item in MARITAL_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>终生100支口径吸烟<el-select v-model="draft.covariates.smoking" placeholder="未知" clearable @clear="draft.covariates.smoking = null"><el-option v-for="item in SMOKING_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>过去一年饮酒<el-select v-model="draft.covariates.alcohol_any_past_year" placeholder="未知" clearable @clear="draft.covariates.alcohol_any_past_year = null"><el-option label="是" :value="true" /><el-option label="否" :value="false" /></el-select></label></div></details>
+    <el-dialog v-model="inputDialog" title="核对本次模型输入" width="min(850px, calc(100vw - 24px))" class="risk-input-dialog" :class="{ 'analysis-sheet': clinicalPreview }" destroy-on-close :close-on-click-modal="false">
+      <p class="dialog-note">{{ mode === 'batch' ? '请逐项核对本批次的血液样本、原始单位与分析物。标准格式为全血铅 μg/dL，镉与总汞 μg/L（等价 ng/mL）。' : '年龄、性别、BMI和三种全血金属为必填。未知保持空，数值0仅用于实际测得为0的情况。' }}</p>
+      <nav v-if="clinicalPreview" class="metal-shortcuts" aria-label="定位到金属核对项">
+        <button type="button" v-for="metal in METAL_FIELDS" :key="metal.key" :class="{ marked: reviewDraft.measurements[metal.key].confirmed }" @click="focusMetalReview(metal.key)">
+          <span>{{ metal.label }}</span>
+          <small>{{ reviewDraft.measurements[metal.key].confirmed ? '已勾选' : '待核对' }}</small>
+        </button>
+      </nav>
+      <div v-if="mode === 'batch'" class="batch-spec">
+        <button type="button" @click="prepareBatchSpec">按标准列填写待核对项</button>
+        <span>仅填入待核对的全血口径，请与原始记录比对后逐项确认。</span>
+      </div>
+      <div v-if="mode === 'individual'" class="input-grid"><label>对象编号<el-input :model-value="reviewDraft.person.id" readonly aria-description="由系统分配" /></label><label>年龄 / 岁<el-input v-model.number="reviewDraft.person.age" type="number" placeholder="18–80岁整数" /></label><label>生理性别<el-select v-model="reviewDraft.person.gender" placeholder="未确认" clearable @clear="reviewDraft.person.gender = null" @change="reviewDraft.person.gender_confirmed = false"><el-option label="女性" value="female" /><el-option label="男性" value="male" /></el-select></label><label>BMI / kg·m⁻²<el-input v-model.number="reviewDraft.person.bmi" type="number" /></label></div>
+      <el-checkbox class="input-confirmation" v-if="mode === 'individual'" v-model="reviewDraft.person.gender_confirmed" :disabled="!reviewDraft.person.gender">已明确核对性别，未沿用未经确认的默认值</el-checkbox>
+      <div class="dialog-metals"><section v-for="metal in METAL_FIELDS" :key="metal.key" :class="{ marked: reviewDraft.measurements[metal.key].confirmed }"><h4 :id="'metal-review-' + metal.key" tabindex="-1">{{ metal.label }}</h4><label v-if="mode === 'individual'">实测浓度<el-input v-model.number="reviewDraft.person[metal.key]" type="number" inputmode="decimal" @input="reviewDraft.measurements[metal.key].confirmed = false" placeholder="缺测留空" /></label><label>样本<el-select v-model="reviewDraft.measurements[metal.key].sample" @change="reviewDraft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option label="全血" value="whole_blood" /><el-option label="血清（不适用）" value="serum" /><el-option label="尿样（不适用）" value="urine" /><el-option label="随机尿（不适用）" value="random_urine" /></el-select></label><label>原始单位<el-select v-model="reviewDraft.measurements[metal.key].unit" @change="reviewDraft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option v-for="unit in unitsFor(metal.key)" :key="unit" :value="unit" :label="unit.replace('ug', 'μg')" /></el-select></label><label>分析物<el-select v-model="reviewDraft.measurements[metal.key].analyte" @change="reviewDraft.measurements[metal.key].confirmed = false"><el-option label="未确认" value="" /><el-option :label="metal.key === 'hg' ? '总汞（非甲基汞/无机汞）' : metal.key === 'pb' ? '铅' : '镉'" :value="metal.analyte" /><el-option label="其他（不适用）" value="other" /></el-select></label><el-checkbox v-model="reviewDraft.measurements[metal.key].confirmed" :aria-label="metal.label + ' 已核对样本、单位和分析物'">已核对样本、单位和分析物</el-checkbox></section></div>
+      <details v-if="mode === 'individual'" class="dialog-optional"><summary>可选个人因素（NHANES训练口径；不匹配则未知）</summary><div class="input-grid"><label>教育程度<el-select v-model="reviewDraft.covariates.education" placeholder="未知" clearable @clear="reviewDraft.covariates.education = null"><el-option v-for="item in EDUCATION_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>婚姻<el-select v-model="reviewDraft.covariates.marital" placeholder="未知" clearable @clear="reviewDraft.covariates.marital = null"><el-option v-for="item in MARITAL_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>终生100支口径吸烟<el-select v-model="reviewDraft.covariates.smoking" placeholder="未知" clearable @clear="reviewDraft.covariates.smoking = null"><el-option v-for="item in SMOKING_OPTIONS" :key="item.value" :label="item.label" :value="item.value" /></el-select></label><label>过去一年饮酒<el-select v-model="reviewDraft.covariates.alcohol_any_past_year" placeholder="未知" clearable @clear="reviewDraft.covariates.alcohol_any_past_year = null"><el-option label="是" :value="true" /><el-option label="否" :value="false" /></el-select></label></div></details>
       <el-alert v-if="inputErrors.length" type="error" :closable="false" :title="inputErrors.join('；')" />
-      <p class="dialog-note">仅接受18–80岁成人，80为NHANES顶码。规范输入为铅 μg/dL、镉和总汞 μg/L；仅同全血明确单位可由后端记录换算，不改变原始录入值。</p>
-      <template #footer><div class="input-dialog-actions"><el-button @click="goToDatainput">返回数据接入</el-button><el-button type="primary" @click="confirmInputs">完成核对</el-button></div></template>
+      <p class="dialog-note">适用年龄 18–80 岁，80 岁为 NHANES 顶码。缺测不得补零。改变口径后请重新核对。</p>
+      <template #footer><div class="input-dialog-actions"><el-button @click="inputDialog = false">取消</el-button><el-button type="primary" @click="confirmInputs">{{ runAfterReview ? '核对并开始分析' : '完成核对' }}</el-button></div></template>
     </el-dialog>
   </div>
 </template>
@@ -130,14 +267,15 @@ import { PRODUCT_SHORT_NAME } from '~/utils/product'
 import riskArt from '~/assets/illustrations/workflow/risk-assessment.svg?no-inline'
 import { riskTargetOptions as targetOptions } from '~/utils/causalNavigation'
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, Document, WarningFilled, Download } from '@element-plus/icons-vue'
+import { ArrowLeft, Document, WarningFilled, Download, Refresh } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import * as echarts from 'echarts'
 import { EDUCATION_OPTIONS, INTERVAL_NOTE, MARITAL_OPTIONS, METAL_FIELDS, PREDICTION_SCOPE_NOTE, SMOKING_OPTIONS, batchPredictionCsv, buildPredictionRequest, clonePrediction, createParticipantCode, createPredictionDraft, participantCode, downloadPrediction, formatPredictionNumber, measurementErrors, predictionHasValue, predictionReason } from '~/utils/riskPrediction'
 import { availableShapItems, buildDoseOption, buildGaugeOption, buildImportanceOption, buildJointOption, buildRankOption, chartReason, selectedOutcome } from '~/utils/riskDashboard'
 import { cohortRankingCsv, cohortResponseError, cohortSummaryCsv } from '~/utils/riskCohort'
-import { buildCohortWarning, warningRankingCsv } from '~/utils/cohortWarning'
+import { buildCohortWarning, cohortDisplayId, warningRankingCsv } from '~/utils/cohortWarning'
 import { createRiskPresentationCycle } from '~/utils/riskPresentation'
+import { analysisInputFingerprint } from '~/utils/planWorkflow'
 import type { MetalKey, PredictionRequest, PredictionStatus } from '~/utils/riskPrediction'
 import type { DashboardResponse } from '~/utils/riskDashboard'
 
@@ -146,7 +284,7 @@ const router = useRouter()
 const route = useRoute()
 const api = useApi()
 const { draft, intake, batchIntake, lastRequest, lastResult, dashboard, batchResult, cohortResult, cohortWarningThreshold, cohortWarningDemoPreset, selectedTarget, selectedRow, lastDashboardRequest, invalidate, setResult,
-  analysisCompletion, planReady, inputMode, intakeNeedsTransfer, markInputChanged, acceptInputSource, captureAnalysis, markAnalysisComplete,
+  analysisCompletion, planReady, inputMode, inputRevision, intakeNeedsTransfer, markInputChanged, acceptInputSource, captureAnalysis, markAnalysisComplete,
   pendingPlanExperience, takePlanExperience, cancelPlanExperience, isPlanExperienceCurrent } = usePredictionState()
 const showIndividualDetail = ref(false)
 function modeFromQuery(value: unknown): 'individual' | 'batch' {
@@ -156,33 +294,23 @@ const mode = ref<'individual' | 'batch'>(modeFromQuery(route.query.mode))
 const selectMode = async (next: 'individual' | 'batch') => {
   await router.push({ path: '/risk', query: { ...route.query, mode: next } })
 }
-const availableModels = ref([
-  { id: 'm1', type: 'XGBoost', desc: '复合金属-多靶器官综合风险评估模型，融合多组学与环境监测评估全局概率。' },
-  { id: 'm2', type: 'DNN', desc: '铅/砷协同-中枢神经疾病网络，专攻重金属突破血脑屏障引起的神经退行性病变。' },
-  { id: 'm3', type: 'LightGBM', desc: '镉靶向-慢性肾病与尿毒症预警模型，基于尿镉特征精准预测肾小管及肾小球损伤。' },
-  { id: 'm4', type: 'G-computation', desc: '边际因果效应推断算法，用于模拟如果提升群体暴露水平，谁将受到最大的健康损害。' },
-  { id: 'm5', type: 'BKMR', desc: '贝叶斯核机器回归，擅长捕捉重金属混合暴露在复杂交互下的非线性与协同效应。' },
-  { id: 'm6', type: 'Random Forest', desc: '随机森林集成模型，通过多棵决策树投票实现稳健的多靶器官风险分层与特征排序。' },
-  { id: 'm7', type: 'CatBoost', desc: '梯度提升决策树，内置有序目标编码，适合处理工种、学历等类别型协变量。' },
-  { id: 'm8', type: 'Elastic Net', desc: '弹性网络正则化回归，兼顾 L1 稀疏选择与 L2 共线性收缩，适合高维暴露特征筛选。' },
-  { id: 'm9', type: 'Cox-PH', desc: 'Cox 比例风险生存模型，量化暴露工龄与职业病发病时间的半参数关联。' },
-  { id: 'm10', type: 'Weibull-AFT', desc: 'Weibull 加速失效时间模型，拟合暴露累积剂量与靶器官损伤发生的时序关系。' },
-  { id: 'm11', type: 'Bayesian Network', desc: '贝叶斯有向图模型，编码金属→分子机制→疾病的条件概率结构，支持因果推理。' },
-  { id: 'm12', type: 'GAM (Generalized Additive)', desc: '广义可加模型，以非参数样条拟合各金属的非线性剂量-反应曲线。' },
-  { id: 'm13', type: 'SHAP-Integrated MLP', desc: '多层感知机+SHAP归因一体化，端到端输出个体风险评分与全局特征贡献度。' },
-  { id: 'm14', type: 'QG-Comp', desc: '分位型g-计算，在分位数层面估计复合暴露干预的因果效应，适用偏态分布数据。' },
-  { id: 'm15', type: 'TMLE', desc: '目标最大似然估计，双稳健因果推断算法，兼顾模型误设与稀疏暴露数据。' },
-  { id: 'm16', type: 'DeepSurv', desc: '深度生存网络，以深度学习拟合非线性协变量效应，输出个体化风险轨迹。' },
-  { id: 'm17', type: 'AFT-NN', desc: '加速失效时间神经网络，融合生存分析与深度学习预测多金属暴露下的器官衰竭时间。' },
-  { id: 'm18', type: 'BKMR-CS', desc: '贝叶斯核机器回归-分层扩展版，支持暴露组内按工种或年龄分层的异质性效应估计。' },
-  { id: 'm19', type: 'SuperLearner', desc: '超级学习器集成框架，交叉验证自动加权组合多基学习器，最小化预测风险。' },
-  { id: 'm20', type: 'Causal Forest', desc: '因果森林异质性处理效应模型，识别对干预最敏感的亚群体，指导精准干预分配。' }
-].map(model => ({ ...model, disabled: model.id !== 'm1', type: model.id === 'm1' ? 'XGBoost / CatBoost（NHANES实训模型组）' : model.type, desc: model.id === 'm1' ? '基于NHANES公开数据的已训练CPU模型组，12项当次指标估计；部分结局因验证不足默认不出值。' : model.desc })))
-const selectedModel = ref('m1')
+const clinicalPreview = String(useRuntimeConfig().public.clinicalPreview) === 'true'
+const analysisModes = [{ id: 'individual', label: '单人分析' }, { id: 'batch', label: '群体分析' }] as const
+const detailAnchor = ref<HTMLElement | null>(null)
+const cohortAnchor = ref<HTMLElement | null>(null)
+const progressAnchor = ref<HTMLElement | null>(null)
+const completionAnchor = ref<HTMLElement | null>(null)
+function jumpTo(area: HTMLElement | null) {
+  area?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+}
 const serviceStatus = ref<PredictionStatus | null>(null)
 const serviceError = ref('')
 const statusLoading = ref(false)
+const serviceStateLabel = computed(() => statusLoading.value ? '正在检查服务' : serviceStatus.value?.ready ? '分析服务可用' : '分析服务未就绪')
 const inputDialog = ref(false)
+const reviewDraft = ref(clonePrediction(draft.value))
+const runAfterReview = ref(false)
+let reviewEpoch = 0
 const inputErrors = ref<string[]>([])
 const predictionError = ref('')
 const demoLoading = ref(false)
@@ -209,11 +337,110 @@ watch(isReasoning, pending => {
 // RISK_PROGRESS_STATE_END
 const requestLogs = ref<string[]>([])
 const reasoningComplete = computed(() => !!dashboard.value)
+const controlsBusy = computed(() => demoLoading.value || groupDemoLoading.value || isReasoning.value)
+watch(inputDialog, open => {
+  if (open) {
+    reviewDraft.value = clonePrediction(draft.value)
+    inputErrors.value = []
+    reviewEpoch = epoch
+  } else runAfterReview.value = false
+}, { flush: 'sync' })
+watch(isReasoning, async pending => {
+  await nextTick()
+  if (!active || pending !== isReasoning.value || typeof window === 'undefined') return
+  const progress = progressAnchor.value?.getBoundingClientRect()
+  if (pending) {
+    if (showIndividualDetail.value || (progress && (progress.top < 70 || progress.top > window.innerHeight - 210))) {
+      jumpTo(progressAnchor.value)
+    }
+    return
+  }
+  if (showIndividualDetail.value || analysisProgressState.value !== 'success') return
+  // Keep the handoff visible on small screens without pulling readers back from the results.
+  const result = completionAnchor.value?.getBoundingClientRect()
+  if (result && result.bottom > 0 && (result.top < 70 || result.bottom > window.innerHeight - 16)) {
+    jumpTo(completionAnchor.value)
+  }
+})
+watch(showIndividualDetail, async (show, previous) => {
+  if (!show && previous && active && cohortResult.value) {
+    await nextTick()
+    jumpTo(cohortAnchor.value)
+  }
+})
 const charts = computed(() => dashboard.value?.charts)
 const availableCount = computed(() => dashboard.value?.prediction.results.filter(predictionHasValue).length || 0)
-const selectedPersonCode = computed(() => dashboard.value?.prediction.person_id || draft.value.person.id || '本次对象')
+const selectedEstimate = computed(() => selectedOutcome(dashboard.value?.prediction, selectedTarget.value))
+function focusMetalReview(key: string) {
+  const title = document.getElementById('metal-review-' + key)
+  if (!title) return
+  title.focus({ preventScroll: true })
+  title.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+}
+const selectedPersonCode = computed(() => mode.value === 'batch' && selectedRow.value
+  ? cohortDisplayId(selectedRow.value) : dashboard.value?.prediction.person_id || draft.value.person.id || '本次对象')
 const hasSource = computed(() => mode.value === 'batch' ? !!batchIntake.value?.file_id : Object.entries(draft.value.person).some(([field, value]) => field !== 'id' && value !== null && value !== '' && value !== false))
-const sourceName = computed(() => mode.value === 'batch' ? (batchIntake.value?.file_id ? '群体批次 · ' + batchIntake.value.file_id : '尚未导入群体文件') : hasSource.value ? '单人：' + (draft.value.person.id || '本次录入对象') : '尚未载入单人数据')
+// A source can also be opened directly here. Only mark descriptive analysis
+// complete when this input came from that step or has a matching result.
+const dataAnalysisRevision = useState<number | null>('risk:data-analysis-revision', () => null)
+const completedStages = computed(() => {
+  if (!hasSource.value || intakeNeedsTransfer.value) return 0
+  if (planReady.value || (mode.value === 'batch' && cohortResult.value?.complete)) return 3
+  return dataAnalysisRevision.value === inputRevision.value ? 2 : 1
+})
+const sourceName = computed(() => {
+  if (intakeNeedsTransfer.value) return '请提交最新输入'
+  if (mode.value === 'batch') return batchIntake.value?.file_id || '尚未导入群体文件'
+  return hasSource.value ? (draft.value.person.id || '本次录入对象') : '尚未载入单人数据'
+})
+const sourceKind = computed(() => {
+  if (intakeNeedsTransfer.value) return '输入已变更'
+  if (!hasSource.value) return '准备分析'
+  if (mode.value === 'individual') {
+    if (/^DEMO-\d{12}$/.test(draft.value.person.id || '')) return '合成示例（已编辑）'
+    return draft.value.person.id?.startsWith('DEMO-') ? '合成示例 · 单人' : '单人记录'
+  }
+  const source = batchIntake.value?.provenance
+  const type = source?.kind === 'synthetic-cleaned' ? '清洗合成示例' :
+    source?.id === 'nhanes_2017_2018_risk_demo_20' ? 'NHANES 公开样本' : '群体上传批次'
+  return source?.rows ? type + ' · ' + source.rows + ' 人' : type
+})
+const profileBrief = computed(() => {
+  const { age, gender, gender_confirmed, bmi } = draft.value.person
+  return [age ? age + ' 岁' : '年龄待核', gender_confirmed && gender ? (gender === 'male' ? '男' : '女') : '性别待核',
+    bmi ? 'BMI ' + bmi : 'BMI 待核'].join(' · ')
+})
+function batchReviewErrors(measurements: PredictionRequest['measurements']) {
+  const errors = measurementErrors(measurements)
+  for (const metal of METAL_FIELDS) {
+    const unit = measurements[metal.key].unit.replace(/[μµ]/g, 'u')
+    if (unit && unit !== metal.unit && !(metal.key !== 'pb' && unit === 'ng/mL')) {
+      errors.push(metal.label + '的批次单位应为 ' + metal.unit.replace('ug', 'μg') + '，请核对原表，勿直接改写单位。')
+    }
+  }
+  return errors
+}
+const reviewErrors = computed(() => mode.value === 'batch' ?
+  batchReviewErrors(draft.value.measurements) : buildPredictionRequest(draft.value).errors)
+const inputsReady = computed(() => hasSource.value && !intakeNeedsTransfer.value && !reviewErrors.value.length)
+const reviewedMetals = computed(() => METAL_FIELDS.map(metal => {
+  const meta = draft.value.measurements[metal.key]
+  const confirmed = !reviewErrors.value.some(message => message.includes(metal.label))
+  const unit = meta.unit.replace('ug', 'μg')
+  const readout = !confirmed ? '待核对' : mode.value === 'batch' ? '全血 · ' + unit : String(draft.value.person[metal.key]) + ' ' + unit
+  return { key: metal.key, label: metal.label, confirmed, readout }
+}))
+const resultSummary = computed(() => {
+  if (mode.value === 'batch' && cohortResult.value) {
+    const result = cohortResult.value
+    return '共 ' + result.total_records + ' 人，纳入模型 ' + result.processed_records + ' 人，跳过 ' + result.skipped_records + ' 人。'
+  }
+  const outcome = selectedOutcome(dashboard.value?.prediction, selectedTarget.value)
+  if (outcome && predictionHasValue(outcome)) {
+    return outcome.label_zh + '估计值 ' + formatPredictionNumber(outcome.prediction) + ' ' + outcome.unit + ' · 共 ' + availableCount.value + ' 项可估计'
+  }
+  return '当前指标未提供估计值。可查看其他指标及不出值原因。'
+})
 const rankOption = computed(() => dashboard.value ? buildRankOption(dashboard.value.prediction, selectedTarget.value) : null)
 const importanceOption = computed(() => charts.value ? buildImportanceOption(charts.value) : null)
 const doseOption = computed(() => charts.value ? buildDoseOption(charts.value) : null)
@@ -221,9 +448,12 @@ const jointOption = computed(() => charts.value ? buildJointOption(charts.value)
 const shapItems = computed(() => availableShapItems(charts.value))
 const contributionWidth = (value: number) => Math.abs(value) / Math.max(...shapItems.value.map(item => Math.abs(item.value)), 1e-12) * 43
 const selectedTargetReason = computed(() => { const outcome = selectedOutcome(dashboard.value?.prediction, selectedTarget.value); return outcome && !predictionHasValue(outcome) ? predictionReason(outcome) : chartReason(charts.value) })
-const unitsFor = (key: MetalKey) => [...new Set(['ug/L', 'ug/dL', 'ng/mL', draft.value.measurements[key].unit].filter(Boolean))]
-const goToDatainput = async () => { await router.push('/datainput') }
-const goToPlan = async () => { await router.push({ path: '/plan', query: { view: 'coverage', from: 'risk', mode: mode.value } }) }
+const unitsFor = (key: MetalKey) => {
+  const current = reviewDraft.value.measurements[key].unit
+  return current ? [current, ...['ug/L', 'ug/dL', 'ng/mL'].filter(value => value !== current.replace(/[μµ]/g, 'u'))] : ['ug/L', 'ug/dL', 'ng/mL']
+}
+const goToDatainput = async () => { await router.push({ path: '/datainput', query: { mode: mode.value } }) }
+const goToPlan = async () => { if (planReady.value) await router.push({ path: '/plan', query: { ...(clinicalPreview ? {} : {view:'coverage'}), from: 'risk', mode: mode.value } }) }
 const goToCausal = () => router.push({ path: '/causal', query: { from: 'risk', mode: mode.value, target: selectedTarget.value } })
 const goToReportPage = async () => { if (dashboard.value || cohortResult.value) await router.push({ path: '/risk/report', query: { mode: mode.value } }) }
 const downloadCohortCsv = (content: string, label: string) => {
@@ -241,10 +471,58 @@ const downloadCohortSummary = () => { if (cohortResult.value) downloadCohortCsv(
 const downloadCohortRanking = () => { if (cohortResult.value) downloadCohortCsv(cohortRankingCsv(cohortResult.value, selectedTarget.value), selectedTarget.value + '_ranking') }
 const downloadCompositeWarning = () => { if (cohortResult.value) downloadCohortCsv(warningRankingCsv(buildCohortWarning(cohortResult.value, cohortWarningThreshold.value)), 'composite_warning') }
 const downloadAllCohortRecords = () => { if (cohortResult.value) downloadCohortCsv(batchPredictionCsv(cohortResult.value), 'all_records') }
-const handleFileRemove = () => { epoch++; if (mode.value === 'individual') draft.value = createPredictionDraft(createParticipantCode()); intake.value = null; batchIntake.value = null; invalidate(); clearCharts(); analysisProgressState.value = 'idle'; requestLogs.value = []; isReasoning.value = false }
-const confirmInputs = () => {
-  inputErrors.value = mode.value === 'batch' ? measurementErrors(draft.value.measurements) : buildPredictionRequest(draft.value).errors
-  if (!inputErrors.value.length) inputDialog.value = false
+const handleFileRemove = () => {
+  epoch++
+  draft.value = createPredictionDraft(createParticipantCode())
+  intake.value = null
+  batchIntake.value = null
+  invalidate()
+  clearCharts()
+  analysisProgressState.value = 'idle'
+  requestLogs.value = []
+  isReasoning.value = false
+}
+async function confirmInputRemoval() {
+  if (controlsBusy.value) return
+  const current = epoch
+  try {
+    await ElMessageBox.confirm('清除后，本页的输入、分析结果和待查看的报告将失效。原始文件不受影响。', '清除本次分析', {
+      confirmButtonText: '确认清除', cancelButtonText: '保留本次分析', type: 'warning', closeOnClickModal: false
+    })
+  } catch { return }
+  if (!active || controlsBusy.value || current !== epoch) return
+  handleFileRemove()
+  intakeNotice.value = ''
+  demoNotice.value = ''
+  inputErrors.value = []
+  predictionError.value = ''
+}
+const prepareBatchSpec = () => {
+  if (mode.value !== 'batch') return
+  for (const { key, unit, analyte } of METAL_FIELDS) {
+    reviewDraft.value.measurements[key] = { sample: 'whole_blood', unit, analyte, confirmed: false }
+  }
+  inputErrors.value = []
+}
+const confirmInputs = async () => {
+  if (!inputDialog.value || controlsBusy.value) return
+  if (reviewEpoch !== epoch || intakeNeedsTransfer.value) {
+    inputErrors.value = ['当前输入已变化，请取消并重新打开核对窗口。']
+    return
+  }
+  const edits = clonePrediction(reviewDraft.value)
+  inputErrors.value = mode.value === 'batch' ? batchReviewErrors(edits.measurements) : buildPredictionRequest(edits).errors
+  if (inputErrors.value.length) return
+  const run = runAfterReview.value
+  inputDialog.value = false
+  if (JSON.stringify(edits) !== JSON.stringify(draft.value)) {
+    if (mode.value === 'individual' && edits.person.id?.startsWith('DEMO-') && !/^DEMO-\d{12}$/.test(edits.person.id)) {
+      edits.person.id = createParticipantCode().replace(/^P-/, 'DEMO-')
+    }
+    draft.value = edits
+    acceptInputSource(mode.value)
+  }
+  if (run) await startReasoning()
 }
 
 const warningRankRef = ref<HTMLElement | null>(null)
@@ -289,6 +567,9 @@ watch(draft, () => {
   epoch++; markInputChanged(mode.value); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'idle'; isReasoning.value = false; requestLogs.value = []; inputErrors.value = []; predictionError.value = ''; demoNotice.value = ''
 }, { deep: true, flush: 'sync' })
 watch(mode, () => {
+  // The intake page already replaced the entire draft, including confirmations,
+  // before reactivating this kept-alive route. Never reset that reviewed transfer.
+  if (!active && inputMode.value === mode.value && !intakeNeedsTransfer.value) return
   if (planExperienceId.value !== null) cancelPlanFlow()
   epoch++; markInputChanged(mode.value); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'idle'; isReasoning.value = false; requestLogs.value = []; predictionError.value = ''; inputErrors.value = []
   for (const metal of METAL_FIELDS) draft.value.measurements[metal.key].confirmed = false
@@ -296,7 +577,7 @@ watch(mode, () => {
 watch(() => route.query.mode, value => { if (route.path === '/risk') mode.value = modeFromQuery(value) }, { flush: 'sync' })
 watch(batchIntake, () => {
   resetStaleGroupDemoThreshold()
-  if (mode.value !== 'batch' || applyingGroupDemo) return
+  if (!active || mode.value !== 'batch' || applyingGroupDemo) return
   if (planExperienceId.value !== null) cancelPlanFlow()
   epoch++; markInputChanged('batch'); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'idle'; isReasoning.value = false; requestLogs.value = []
   for (const metal of METAL_FIELDS) draft.value.measurements[metal.key].confirmed = false
@@ -313,25 +594,42 @@ watch(dashboard, () => { if (dashboard.value) initDashboardCharts(); else clearC
 async function refreshStatus() {
   if (statusLoading.value) return
   statusLoading.value = true; serviceError.value = ''
-  const response: any = await api.getPredictionStatus()
-  if (response.success) serviceStatus.value = response.data
-  else { serviceStatus.value = null; serviceError.value = response.error || '无法连接本地模型服务。' }
-  statusLoading.value = false
+  try {
+    const response: any = await api.getPredictionStatus()
+    if (response.success && response.data?.ready === true && Number.isInteger(response.data.target_count)
+      && Number.isInteger(response.data.estimate_target_count) && response.data.target_count >= response.data.estimate_target_count) {
+      serviceStatus.value = response.data
+    } else {
+      serviceStatus.value = null
+      serviceError.value = response.error || response.data?.reason || '分析服务暂不可用，请稍后重新检查。'
+    }
+  } catch {
+    serviceStatus.value = null
+    serviceError.value = '无法连接分析服务，请稍后重新检查。'
+  } finally { statusLoading.value = false }
 }
 async function fillDemo() {
-  if (mode.value !== 'individual') return
+  if (mode.value !== 'individual' || controlsBusy.value) return
+  if (hasSource.value || intakeNeedsTransfer.value) {
+    try {
+      await ElMessageBox.confirm('载入合成示例会替换本次输入和分析结果。', '切换输入', {
+        confirmButtonText: '载入示例', cancelButtonText: '保留本次输入', closeOnClickModal: false
+      })
+    } catch { return }
+  }
+  if (!active || mode.value !== 'individual' || controlsBusy.value) return
   demoLoading.value = true
   const current = epoch
   const response: any = await api.getPredictionDemo()
   if (current !== epoch || !active) { demoLoading.value = false; return }
-  if (response.success && response.data?.payload) {
+  if (response.success && response.data?.payload?.person?.id?.startsWith('DEMO-') && response.data.payload.measurements && !buildPredictionRequest(response.data.payload).errors.length) {
     batchResult.value = null; selectedRow.value = null; batchIntake.value = null
     draft.value = clonePrediction(response.data.payload)
     draft.value.person.id = participantCode(draft.value.person.id) || createParticipantCode()
     demoNotice.value = response.data.notice || '显式合成填表示例；运行后由真实模型计算。'
     intake.value = null
     acceptInputSource('individual')
-  } else predictionError.value = response.error || '未获取到合成示例，不回退为假数据。'
+  } else predictionError.value = response.error || '未获取到合成示例，请稍后重试。'
   demoLoading.value = false
 }
 // RISK_GROUP_DEMO_START
@@ -360,18 +658,20 @@ async function importGroupDemo(variant: 'standard' | 'warning' = 'standard', onP
     const response: any = await api.importPredictionBatchDemo()
     if (current !== epoch || !active || mode.value !== 'batch') return
     if (!response.success || !/^FILE-[0-9a-f]{8}$/.test(response.data?.import_result?.file_id || '')
+      || response.data.import_result.total_records !== 20 || !response.data.import_result.columns?.includes('BMX_J__BMXBMI')
       || response.data?.provenance?.id !== 'nhanes_2017_2018_risk_demo_20' || response.data?.provenance?.rows !== 20
       || !response.data?.measurements || METAL_FIELDS.some(metal => !response.data.measurements[metal.key])) {
       predictionError.value = response.error || '公开演示数据导入失败；保留原群体数据，不显示模拟结果。'
       return
     }
     const verifiedMeasurements = clonePrediction(response.data.measurements)
-    const errors = measurementErrors(verifiedMeasurements)
+    const errors = batchReviewErrors(verifiedMeasurements)
     if (errors.length) { predictionError.value = '演示测量口径未通过校验，未替换当前数据：' + errors.join('；'); return }
     applyingGroupDemo = true
     suppressSelection = true
     batchIntake.value = { file_id: response.data.import_result.file_id, filename: response.data.import_result.filename, provenance: clonePrediction(response.data.provenance || {}) }
-    draft.value.measurements = verifiedMeasurements
+    draft.value = { ...createPredictionDraft(createParticipantCode()), measurements: verifiedMeasurements }
+    intake.value = null
     acceptInputSource('batch')
     inputErrors.value = []; inputDialog.value = false; intakeNotice.value = ''
     demoNotice.value = variant === 'warning'
@@ -439,6 +739,20 @@ function consumePlanExperience() {
 }
 const runPublicDemo = () => planExperienceId.value !== null ? runPlanExperience() : importGroupDemo('standard')
 watch([pendingPlanExperience, statusLoading, groupDemoLoading], consumePlanExperience)
+function dashboardMatchesRequest(reply: DashboardResponse | null | undefined, input: PredictionRequest, target: string) {
+  if (!reply?.input || reply.input.person?.id !== input.person.id ||
+    reply.prediction?.person_id !== input.person.id || reply.prediction.status !== 'ESTIMATES_NOT_DIAGNOSES' ||
+    reply.charts?.target !== target || !reply.charts.explanation || !reply.charts.dose_response || !reply.charts.joint_response) return false
+  const rows = reply.prediction.results
+  if (!Array.isArray(rows) || rows.length !== targetOptions.length ||
+    !targetOptions.every(option => rows.some(row => row?.target === option.value))) return false
+  if (rows.some(row => (row.target === 'sbp' || row.target === 'dbp') && row.unit !== 'mmHg')) return false
+  const fingerprint = (entry: PredictionRequest) => analysisInputFingerprint({
+    mode: 'individual', inputRevision: 0, batchIntake: null, draft: entry
+  })
+  const expected = fingerprint(input)
+  return !!expected && expected === fingerprint(reply.input)
+}
 async function refreshSelectedDashboard(source: PredictionRequest) {
   const input = clonePrediction(source)
   const code = participantCode(input.person.id) || createParticipantCode()
@@ -452,19 +766,22 @@ async function refreshSelectedDashboard(source: PredictionRequest) {
   predictionError.value = ''; analysisProgressState.value = 'running'; isReasoning.value = true
   lastDashboardRequest.value = { input: clonePrediction(input), target }
   requestLogs.value = ['已核对本次对象与测量口径：' + (input.person.id || '未提供编号'), '已发送真实模型请求：' + (targetOptions.find(item => item.value === target)?.label || target)]
-  const response: any = await api.getPredictionDashboard({ input, target })
+  let response: any
+  try {
+    response = await api.getPredictionDashboard({ input, target })
+  } catch {
+    response = { success: false, error: '分析请求未完成，请检查连接后重试。' }
+  }
   if (current !== epoch || !active || target !== selectedTarget.value) return
   requestDurationMs.value = analysisPresentation.elapsed(presentation)
-  if (!response.success || response.data?.charts?.target !== target || !Array.isArray(response.data?.prediction?.results)) {
-    predictionError.value = response.error || '未得到符合契约的真实模型响应；没有生成模拟图表。'
+  if (!response?.success || !dashboardMatchesRequest(response.data, input, target)) {
+    predictionError.value = response?.error || '返回的对象、测量信息或分析指标与本次请求不一致。结果未采用，请重新核对并分析。'
     requestLogs.value.push('请求未完成：' + predictionError.value)
     analysisProgressState.value = 'error'; isReasoning.value = false
     return
   }
   const received = response.data as DashboardResponse
-  received.prediction.person_id = code
-  received.input = clonePrediction(input)
-  requestLogs.value.push('模型返回12项真实结局，' + received.prediction.results.filter(predictionHasValue).length + '项提供探索性估计。')
+  requestLogs.value.push('共收到 ' + received.prediction.results.length + ' 项指标，' + received.prediction.results.filter(predictionHasValue).length + ' 项提供探索性估计。')
   requestLogs.value.push('局部解释：' + (received.charts.explanation.status === 'AVAILABLE' ? '已由原生模型计算 SHAP' : chartReason(received.charts.explanation)))
   requestLogs.value.push('敏感性曲线与双金属网格：' + (received.charts.dose_response.status === 'AVAILABLE' && received.charts.joint_response.status === 'AVAILABLE' ? '真实输入扰动计算完成' : '部分图表不足，保留原因'))
   if (analysisPresentation.remaining(presentation) > 0) analysisProgressState.value = 'finishing'
@@ -479,8 +796,12 @@ async function startReasoning() {
   if (isReasoning.value || groupDemoLoading.value) return
   predictionError.value = ''
   if (intakeNeedsTransfer.value) { predictionError.value = '数据接入资料已有更新，请返回数据接入并点击进入风险分析，提交当前输入。'; return }
-  if (!serviceStatus.value?.ready) { predictionError.value = '模型尚未就绪，请检查本地后端。'; return }
-  if (selectedModel.value !== 'm1') { predictionError.value = '所选功能仅为原型，不能执行假计算。'; return }
+  if (!serviceStatus.value?.ready) { predictionError.value = '模型尚未就绪，请重新检查分析服务。'; return }
+  if (!inputsReady.value && (mode.value === 'individual' || hasSource.value)) {
+    runAfterReview.value = true
+    inputDialog.value = true
+    return
+  }
   if (mode.value === 'batch') { await runBatch(); return }
   const { payload, errors } = buildPredictionRequest(draft.value)
   inputErrors.value = errors
@@ -508,13 +829,18 @@ async function runBatch() {
   requestDurationMs.value = null
   invalidate(); clearCharts(); showIndividualDetail.value = false; analysisProgressState.value = 'running'; isReasoning.value = true
   requestLogs.value = ['已核对全文件样本、单位和分析物。', '已提交整份文件分析请求，覆盖全部对象的12项指标。']
-  const response: any = await api.predictCohort({ file_id: fileId, measurements: clonePrediction(draft.value.measurements) })
+  let response: any
+  try {
+    response = await api.predictCohort({ file_id: fileId, measurements: clonePrediction(draft.value.measurements) })
+  } catch {
+    response = { success: false, error: '群体分析请求未完成，请检查连接后重试。' }
+  }
   if (current !== epoch || !active || mode.value !== 'batch' || batchIntake.value?.file_id !== fileId) { suppressSelection = false; return }
   requestDurationMs.value = analysisPresentation.elapsed(presentation)
-  const completenessError = response.success ? cohortResponseError(response.data) : null
-  if (!response.success || completenessError || response.data?.file_id !== fileId) {
+  const completenessError = response?.success ? cohortResponseError(response.data) : null
+  if (!response?.success || completenessError || response.data?.file_id !== fileId) {
     analysisProgressState.value = 'error'; isReasoning.value = false; suppressSelection = false
-    predictionError.value = response.error || completenessError || '返回结果不属于当前全群文件，未显示群体结论。'
+    predictionError.value = response?.error || completenessError || '返回结果不属于当前全群文件，未显示群体结论。'
     requestLogs.value.push('整份文件分析未完成：' + predictionError.value)
     return
   }
@@ -545,6 +871,8 @@ async function inspectCohortPerson(rowNumber: number) {
   suppressSelection = false
   if (!active || mode.value !== 'batch' || !showIndividualDetail.value || cohortResult.value?.file_id !== fileId || selectedRow.value !== rowNumber) return
   await refreshSelectedDashboard(clonePrediction(record.input))
+  await nextTick()
+  if (active && showIndividualDetail.value && selectedRow.value === rowNumber) jumpTo(detailAnchor.value)
 }
 function closeIndividualDetail() {
   epoch++; showIndividualDetail.value = false; selectedRow.value = null; requestDurationMs.value = null; analysisProgressState.value = cohortResult.value ? 'success' : 'idle'; isReasoning.value = false; clearCurrentExplanation()
@@ -552,6 +880,7 @@ function closeIndividualDetail() {
 }
 function applyIntakeContext() {
   mode.value = modeFromQuery(route.query.mode)
+  intakeNotice.value = ''
   if (mode.value === 'individual' && intake.value) {
     intakeNotice.value = '已读取数据工作台本次单人记录；请核对性别、全血测量口径与总汞定义。不匹配的学历和生活方式类别未自动映射。'
     intake.value = null
@@ -560,14 +889,14 @@ function applyIntakeContext() {
 function activateDashboard() {
   if (active) { consumePlanExperience(); return }
   resetStaleGroupDemoThreshold()
-  active = true; applyIntakeContext()
+  applyIntakeContext(); active = true
   if (inputMode.value !== mode.value && !intakeNeedsTransfer.value) markInputChanged(mode.value)
   if (mode.value === 'batch' && showIndividualDetail.value && dashboard.value?.charts.target !== selectedTarget.value) closeIndividualDetail()
   void refreshStatus().then(consumePlanExperience); window.addEventListener('resize', resizeCharts); initDashboardCharts()
 }
 onMounted(activateDashboard)
 onActivated(activateDashboard)
-onDeactivated(() => { active = false; cancelPlanFlow(); isReasoning.value = false; demoLoading.value = false; window.removeEventListener('resize', resizeCharts); clearCharts() })
+onDeactivated(() => { active = false; inputDialog.value = false; cancelPlanFlow(); isReasoning.value = false; demoLoading.value = false; window.removeEventListener('resize', resizeCharts); clearCharts() })
 onBeforeUnmount(() => { active = false; cancelPlanFlow(); window.removeEventListener('resize', resizeCharts); clearCharts() })
 </script>
 
@@ -584,12 +913,12 @@ onBeforeUnmount(() => { active = false; cancelPlanFlow(); window.removeEventList
   height: 1em;
 }
 
-$color-primary: #1D4ED8;
+$color-primary: #2057ac;
 $color-primary-light: #EFF6FF;
-$color-bg: #F8FAFC;
-$text-main: #0F172A;
-$text-muted: #64748B;
-$border-color: #E2E8F0;
+$color-bg: #f4f7fa;
+$text-main: #122f47;
+$text-muted: #51687b;
+$border-color: #dce5eb;
 $color-safe: #10B981;
 $color-warn: #F59E0B;
 $color-danger: #EF4444;
@@ -602,51 +931,8 @@ $color-danger: #EF4444;
   display: flex;
   height: 100vh;
   background-color: $color-bg;
-  font-family: 'Inter', sans-serif;
+  font-family: inherit;
   overflow: hidden;
-}
-
-/* 侧边栏与顶栏框架样式 */
-.sidebar {
-  width: 280px;
-  background-color: #fff;
-  border-right: 1px solid $border-color;
-  display: flex;
-  flex-direction: column;
-  z-index: 10;
-  flex-shrink: 0;
-  box-shadow: 2px 0 15px rgba(0, 0, 0, 0.03);
-}
-
-.brand-logo {
-  height: 70px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 0 24px;
-  border-bottom: 1px solid $border-color;
-
-  svg { width: 30px; height: 30px; color: $color-primary; flex-shrink: 0; }
-  .brand-text { display: flex; flex-direction: column; }
-  .title-en { font-size: 1.1rem; font-weight: 900; color: #1E3A8A; letter-spacing: -0.5px; }
-  .title-cn { font-size: 0.8rem; font-weight: 600; color: #64748B; letter-spacing: 1px; margin-top: 2px; }
-}
-
-.menu-container {
-  overflow-y: auto;
-  flex: 1;
-  padding: 16px 0;
-
-  :deep(.custom-el-menu) {
-    border-right: none;
-    .menu-group-title { font-size: 0.85rem; font-weight: 800; color: #94A3B8; padding: 24px 24px 10px 24px; letter-spacing: 1px; }
-    .el-sub-menu__title, .el-menu-item { font-weight: 600; color: #475569; font-size: 1.05rem; margin: 6px 12px; border-radius: 8px; height: 50px; line-height: 50px; }
-    .el-sub-menu__title:hover, .el-menu-item:hover { background-color: #F8FAFC; color: $color-primary; }
-    .el-menu-item.is-active { background-color: $color-primary-light; color: $color-primary; font-weight: 700; }
-    .el-icon { font-size: 1.3rem; margin-right: 12px; color: #64748B; }
-    .is-active>.el-icon { color: $color-primary; }
-    .el-sub-menu .el-menu-item { min-width: auto; padding-left: 55px !important; font-size: 0.95rem; font-weight: 500; }
-  }
 }
 
 .main-content {
@@ -672,51 +958,9 @@ $color-danger: #EF4444;
 
 .ep-right-zone { display: flex; align-items: center; flex-direction: row; }
 
-.user-profile {
-  display: flex; flex-direction: row; align-items: center; gap: 12px; font-weight: 600; color: $text-main; font-size: 0.95rem; white-space: nowrap;
-  .avatar { width: 32px; height: 32px; border-radius: 50%; background: $color-primary-light; color: $color-primary; display: flex; justify-content: center; align-items: center; font-weight: 700; font-size: 0.9rem; }
-}
-
 .page-container {
   flex: 1 0 auto; padding: 40px; max-width: 1400px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; padding-bottom: 80px;
 }
-
-.pipeline-steps {
-  display: flex; align-items: center; margin-bottom: 30px; background: transparent; padding: 0;
-  .step { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; font-weight: 600; color: $text-muted;
-    .step-num { width: 24px; height: 24px; border-radius: 50%; background: #E5E7EB; display: flex; justify-content: center; align-items: center; font-size: 0.85rem; }
-    &.active { color: $color-primary; .step-num { background: $color-primary; color: #FFF; } }
-    &.success { color: $color-safe; .step-num { background: $color-safe; color: #FFF; font-size: 1rem; } }
-  }
-  .step-line { flex: 1; height: 2px; background: #E5E7EB; margin: 0 16px;
-    &.active-line { background: $color-primary; }
-    &.success-line { background: $color-safe; }
-  }
-}
-
-.data-source-banner {
-  background: #fff; border-radius: 12px; border: 1px solid #93C5FD; border-left: 4px solid $color-primary; margin-bottom: 24px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.02); overflow: hidden; display: flex; justify-content: space-between; align-items: center; padding: 20px 24px;
-  .ds-left { display: flex; align-items: center; gap: 16px; }
-  .ds-label { font-size: 0.95rem; font-weight: 700; color: $text-main; }
-  .file-chips { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-  .custom-tag { font-size: 0.9rem; font-weight: 600; color: $color-primary; background: #EFF6FF; border: none; padding: 4px 12px; height: auto;
-    .el-icon { margin-right: 6px; font-size: 1rem; color: $color-primary; }
-  }
-  .ds-right { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; color: $text-muted; font-weight: 500; }
-}
-
-.model-selector-card {
-  background: #fff; border-radius: 12px; border: 1px solid $border-color; padding: 24px; margin-bottom: 24px; display: flex; justify-content: flex-start; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.02);
-  .selector-content { display: flex; align-items: center; gap: 20px; width: 100%; max-width: 900px; flex-wrap: wrap; }
-  .s-label { font-size: 1.05rem; font-weight: 700; color: $text-main; white-space: nowrap; flex-shrink: 0; }
-  .selector-actions { display: flex; align-items: center; gap: 16px; margin-left: auto; flex-wrap: wrap; }
-  .run-btn { flex-shrink: 0; font-weight: 700; padding: 0 32px; }
-}
-
-.risk-ready { display:flex; align-items:center; justify-content:center; gap:clamp(14px,2.1vw,30px); padding:clamp(18px,3vw,36px) 16px; }
-.risk-ready img { display:block; flex:none; width:clamp(72px,9vw,126px); height:auto; }
-.risk-ready h2 { margin:0 0 4px; font-size:clamp(16px,1.3vw,19px); line-height:1.5; color:$text-main; }
-.risk-ready p { margin:0; max-width:36em; font-size:13px; line-height:1.7; color:$text-muted; text-wrap:balance; }
 
 .results-dashboard { animation: fadeIn 0.6s ease-out forwards; }
 
@@ -780,28 +1024,8 @@ $color-danger: #EF4444;
 
 @keyframes expandBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
-.causal-graph { position: relative; height: 260px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden; }
-.graph-svg { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; display: block !important; max-height: none !important; max-width: none !important; }
-.path-active { stroke: #EF4444; stroke-width: 3; stroke-dasharray: 10; animation: dashMove 1s linear infinite; filter: url(#glowRed); }
-.delay-1 { animation-delay: 0.5s; }
-@keyframes dashMove { to { stroke-dashoffset: -20; } }
-.c-node { position: absolute; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 8px; font-size: 0.9rem; font-weight: 700; background: #fff; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05); z-index: 2; border-left: 4px solid;
-  &.source { border-color: #3B82F6; } &.mechanism { border-color: #8B5CF6; } &.target { border-color: #10B981; }
-  &.danger { background: #FEF2F2; border-color: #EF4444; color: #B91C1C; } &.warn { background: #FFFBEB; border-color: #F59E0B; color: #B45309; }
-}
-
-.pulse-glow { animation: pulseRedShadow 2s infinite; }
-@keyframes pulseRedShadow { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
-
 .bottom-action-bar { display: flex; justify-content: flex-end; margin-top: 10px; padding-bottom: 20px;
   .final-run-btn { font-weight: 700; padding: 0 32px; }
-}
-
-.model-meta-footer { flex-shrink: 0; background: #F1F5F9; border-top: 1px solid #E2E8F0; padding: 40px; margin-top: 100px;
-  .footer-container { max-width: 1400px; margin: 0 auto; }
-  h4 { color: $text-main; margin: 0 0 24px 0; font-size: 1.1rem; border-bottom: 1px solid #CBD5E1; padding-bottom: 16px; }
-  .meta-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 24px; }
-  .meta-item { font-size: 0.85rem; color: $text-muted; strong { display: block; color: $text-main; margin-bottom: 6px; } p { margin: 0; line-height: 1.5; } }
 }
 
 @media (max-width: 1200px) {
@@ -812,8 +1036,6 @@ $color-danger: #EF4444;
 
 /* Data bindings below retain the original dashboard grid and chart placements. */
 .ep-right-zone { gap: 16px; }
-.dashboard-controls { display:flex; align-items:center; flex-wrap:wrap; gap:16px; margin:-8px 0 24px; label { display:flex; align-items:center; gap:10px; font-size:13px; color:#64748B; } .version-note { margin-left:auto; color:#94A3B8; font-size:11px; } }
-.demo-preset-note { margin: -10px 0 22px; color: #8292a6; font-size: 11px; line-height: 1.8; }
 .demo-source-details { margin: -4px 0 20px; padding: 12px 16px; border: 1px solid #DBEAFE; border-radius: 8px; color: #64748B; background: #F8FBFF; font-size: 12px; line-height: 1.7; summary { cursor: pointer; color: #315E93; } p, ul { margin: 8px 0 0; } ul { padding-left: 20px; } }
 .scope-alert { margin-bottom:18px; }
 .data-source-banner .file-chips { max-width:600px; overflow-wrap:anywhere; }
@@ -939,4 +1161,103 @@ $color-danger: #EF4444;
   .result-next-step { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; }
   .result-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
 }
+
+/* Keep the indication, source, and decision controls readable together. */
+.risk-workspace {
+  --el-color-primary: #2057ac;
+  --el-color-primary-light-9:#eff5fb;
+  --el-color-primary-light-7:#c4d7ed;
+}
+.assessment-heading,.source-line,.run-settings,.detail-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:15px; }
+.assessment-heading { margin-bottom:18px; }
+.assessment-heading h1,.source-title h2,.detail-top h2 { font-size:clamp(22px,1.8vw,27px); font-weight:700; color:#122f47; margin:0 0 4px; line-height:1.45; }
+.assessment-heading p,.source-hint,.sample-option p,.scope-details p,.result-next-step p,.batch-spec span { font-size:14px; line-height:1.7; color:#50687b; margin:0; }
+.analysis-modes { border-radius:10px; border:1px solid #d8e3ea; display:flex; background:white; padding:4px; gap:3px; }
+.analysis-modes button { background:none; border:none; border-radius:7px; padding:10px 22px; color:#4b6176; font-weight:600; font-size:14px; cursor:pointer; }
+.analysis-modes button[aria-pressed="true"] { background:#153d5b; color:white; }
+.service-state,.quiet-link { display:inline-flex; gap:8px; align-items:center; border:0; cursor:pointer; font-size:13px; background:transparent; color:#526779; padding:7px 3px; }
+.service-state.online { color:#096961; }
+.service-state span { width:7px; height:7px; border-radius:50%; background:currentColor; }
+.assessment-settings,.sample-option,.result-card { background:#fff; border:1px solid #dce5eb; border-radius:13px; padding:22px 24px; box-shadow:0 2px 7px rgba(18,47,71,.035); }
+.assessment-settings { margin-bottom:18px; }
+.source-title,.source-actions,.demo-actions,.batch-spec { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.source-title { gap:15px; min-width:0; }
+.source-title h2,.detail-top h2 { font-size:19px; overflow-wrap:anywhere; margin:0; }
+.source-kind,.review-cell>span,.model-range>span { display:block; font-size:13px; color:#50677a; margin-bottom:4px; }
+.source-hint,.source-warning { padding:15px 0 0; }
+.source-warning { color:#885018; margin:0; font-size:14px; line-height:1.7; }
+.source-actions .el-button,.demo-actions .el-button { min-height:40px; margin:0; }
+.review-grid { display:flex; flex-wrap:wrap; align-items:flex-start; padding:16px 18px; background:#f5f8fb; gap:12px 24px; margin-top:18px; border-radius:9px; }
+.review-cell { flex:1 1 auto; }
+.review-cell strong,.model-range strong { font-size:15px; font-variant-numeric:tabular-nums; font-weight:650; color:#122f47; }
+.review-cell .pending { color:#855214; }
+.review-cell .ready { color:#096961; }
+.run-settings { margin-top:18px; border-top:1px solid #e2ebf1; padding:18px 0; gap:18px; }
+.model-range { margin-right:auto; }
+.model-range small { font-size:12px; color:#65778a; margin-left:12px; }
+.analysis-target { display:flex; align-items:center; gap:10px; white-space:nowrap; color:#50687b; font-size:14px; }
+.analysis-target .el-select { width:230px; }
+.run-btn { min-width:144px; font-size:14px; font-weight:650; border-radius:8px; }
+.scope-details { border-top:1px solid #e2ebf1; padding-top:14px; }
+.scope-details summary,.archive-entry a,.batch-spec button { color:#2057ac; cursor:pointer; font-size:14px; text-decoration:none; font-weight:600; }
+.scope-details p { margin:8px 0 0; }
+.sample-paths { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr)); gap:18px; margin-bottom:18px; }
+.sample-option { display:flex; flex-direction:column; min-width:0; align-items:flex-start; }
+.sample-option h3 { margin:0 0 8px; color:#122f47; font-size:17px; line-height:1.4; }
+.sample-option p { margin:0 0 15px; }
+.demo-actions,.archive-entry a { margin-top:auto; }
+.archive-entry { background:#f0f8f6; border-color:#c7e1dc; }
+.archive-entry a { display:inline-flex; gap:8px; align-items:center; color:#096961; min-height:40px; }
+.archive-entry a:hover,.quiet-link:hover { text-decoration:underline; text-underline-offset:4px; }
+.service-state:disabled, .analysis-modes button:disabled,.quiet-link:disabled { cursor:not-allowed; opacity:.65; }
+.batch-spec { margin:12px 0; }
+.batch-spec button { background:#eff5fb; border:1px solid #c8dcee; border-radius:8px; padding:9px 12px; }
+.batch-spec span,.dialog-note,.dialog-optional summary { color:#50687b; font-size:13px; }
+.dialog-metals section { background:#f5f8fb; border-color:#dce5eb; }
+.dialog-metals section :deep(.el-checkbox) { white-space:normal; height:auto; align-items:flex-start; }
+.dialog-metals section :deep(.el-checkbox__label) { line-height:1.45; }
+.dialog-metals section :deep(.el-checkbox__input) { margin-top:3px; }
+.risk-anchor,.result-next-step,.cohort-results,.results-dashboard { scroll-margin-top:88px; }
+.risk-anchor { height:0; }
+.detail-top { margin-bottom:16px; }
+.result-next-step { background:#eff8f5; border:1px solid #c7e1dc; padding:19px 22px; border-radius:12px; flex-wrap:wrap; gap:15px; }
+.result-next-step h3 { color:#096961; font-size:18px; margin-bottom:4px; }
+.result-links .el-button--primary { background:#096961; border-color:#096961; }
+.result-links .el-button--primary:hover { background:#075950; }
+.research-banner { background:#f0f5fb; padding:16px 18px; border:1px solid #dbe6f2; }
+.research-banner .a-content h4 { font-size:16px; color:#122f47; }
+.research-banner .a-content p,.r-head .title-group .sub-desc,.chart-note,.analysis-section-heading p,.demo-source-details { color:#50687b; font-size:13px; line-height:1.75; }
+.actual-outcomes .d-item { border-radius:6px; gap:4px; }
+.actual-outcomes .d-item small { color:#546a7d; }
+.risk-workspace :is(button, input, a, summary):focus-visible { outline:3px solid #286ac0; outline-offset:3px; }
+@media (min-width:1201px) and (max-width:1380px) {
+  .results-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .results-grid > [class*="col-span-"] { grid-column:span 1; }
+  .results-grid > .col-span-4 { grid-column:span 2; }
+}
+@media(max-width:720px) {
+  .assessment-heading { gap:12px; margin-bottom:14px; }
+  .analysis-modes,.analysis-target,.analysis-target .el-select,.run-btn,.source-actions { width:100%; }
+  .analysis-modes button { flex:1; }
+  .service-state { font-size:12px; padding:3px 0; }
+  .assessment-settings,.sample-option,.result-next-step,.result-card { padding:16px; }
+  .source-title img { width:58px; height:42px; }
+  .source-title h2,.detail-top h2 { font-size:17px; }
+  .source-actions,.demo-actions,.result-links { display:flex; width:100%; gap:8px; flex-wrap:wrap; }
+  .source-actions .el-button,.demo-actions .el-button,.result-links .el-button { min-height:42px; flex:1 0 auto; margin:0; }
+  .source-actions .quiet-link { width:100%; justify-content:flex-start; }
+  .review-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:14px; gap:14px 10px; }
+  .review-cell:first-child:nth-last-child(5) { grid-column:span 2; }
+  .review-cell strong,.model-range strong { font-size:14px; }
+  .sample-paths { grid-template-columns:minmax(0,1fr); gap:14px; }
+  .run-settings { gap:12px; }
+  .assessment-heading p,.source-hint,.sample-option p,.scope-details p,.result-next-step p,.batch-spec span { font-size:13px; }
+  .risk-anchor,.result-next-step,.cohort-results,.results-dashboard { scroll-margin-top:130px; }
+  .dialog-metals section { padding:14px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .results-dashboard,.native-scale .s-bar { animation:none; }
+  .main-content { scroll-behavior:auto; }
+}
 </style>
+<style lang="scss" scoped src="../../assets/css/risk-preview.scss"></style>

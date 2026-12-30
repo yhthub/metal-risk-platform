@@ -1,7 +1,7 @@
 <template>
   <section class="cohort-profile" aria-labelledby="cohort-profile-title">
     <header class="profile-heading">
-      <div><span class="section-label">COHORT PROFILE</span><h3 id="cohort-profile-title">群体基本资料</h3><p>先了解本次上传的人群，再查看下方模型计算结果。</p></div>
+      <div><span class="section-label">导入记录</span><h3 id="cohort-profile-title">群体基本资料</h3><p>统计全部导入记录，含未通过模型输入核验的对象。</p></div>
       <span class="scope-tag">整份文件 · 原始资料统计</span>
     </header>
     <div class="profile-totals">

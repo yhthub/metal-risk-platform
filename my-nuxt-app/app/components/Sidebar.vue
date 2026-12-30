@@ -2,17 +2,18 @@
   <div v-if="isMobile" class="mobile-navigation-bar">
     <button ref="mobileTrigger" type="button" class="navigation-toggle" aria-label="打开导航菜单"
       :aria-expanded="mobileOpen" :aria-controls="navigationId" @click="openMobile">
-      <el-icon><Menu /></el-icon>
+      <svg v-if="clinical" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18M3 12h13M3 18h18"/></svg><el-icon v-else><Menu /></el-icon>
     </button>
     <NuxtLink to="/" class="mobile-brand" :title="PRODUCT_NAME">{{ PRODUCT_SHORT_NAME }} <span>面向职业金属复合暴露</span></NuxtLink>
   </div>
   <div v-if="isMobile && mobileOpen" class="navigation-backdrop" aria-hidden="true" @click="closeMobile()" />
-  <aside :id="navigationId" ref="sidebarElement" class="sidebar" :class="{ 'is-collapsed': compact, 'is-mobile': isMobile, 'is-open': mobileOpen }"
+  <aside :id="navigationId" ref="sidebarElement" class="sidebar" :class="{ 'is-clinical': clinical, 'is-collapsed': compact, 'is-mobile': isMobile, 'is-open': mobileOpen }"
     :role="isMobile ? 'dialog' : 'complementary'" :aria-modal="isMobile && mobileOpen ? true : undefined"
     :aria-hidden="isMobile && !mobileOpen ? true : undefined" :inert="isMobile && !mobileOpen"
     aria-label="系统导航" tabindex="-1">
     <div class="brand-logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <CareMark v-if="clinical" class="clinic-mark"/>
+      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
       </svg>
       <div class="brand-text" :title="PRODUCT_NAME">
@@ -24,11 +25,35 @@
         :title="isMobile ? '关闭导航菜单' : compact ? '展开侧边栏' : '收起侧边栏'"
         :aria-expanded="isMobile ? mobileOpen : !compact" :aria-controls="navigationId"
         @click="isMobile ? closeMobile() : toggleDesktop()">
-        <el-icon><Close v-if="isMobile" /><Expand v-else-if="compact" /><Fold v-else /></el-icon>
+        <svg v-if="clinical&&!isMobile" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
+          <rect x="2.8" y="4" width="18.4" height="16" rx="3"/><path d="M9 4v16"/>
+          <path :d="compact?'M14 9.5l2.5 2.5-2.5 2.5':'M16.5 9.5 14 12l2.5 2.5'"/>
+        </svg><el-icon v-else><Close v-if="isMobile" /><Expand v-else-if="compact" /><Fold v-else /></el-icon>
       </button>
     </div>
 
-    <div class="menu-container">
+    <nav v-if="clinical" class="clinic-menu" aria-label="主导航">
+      <button type="button" class="find-tools" title="查找功能" aria-label="查找功能" @click="openFinder">
+        <el-icon><Search/></el-icon><template v-if="!compact">查找功能 <kbd v-if="!isMobile">{{shortcut}} K</kbd></template>
+      </button>
+      <div v-for="group in sections" :key="group.title">
+        <p v-if="!compact">{{ group.title }}</p>
+        <NuxtLink v-for="item in group.items" :key="item.to" :to="item.to"
+          :aria-label="item.text" :title="compact ? item.text : undefined" :aria-current="item.current ? 'page' : undefined"
+          :class="{selected:item.current}" @click="closeMobile(false)">
+          <SidebarIcon :name="item.icon" /><span v-if="!compact">{{ item.text }}</span>
+        </NuxtLink>
+      </div>
+      <NuxtLink class="back-to-home" to="/" title="系统首页" aria-label="系统首页" @click="closeMobile(false)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 10 12 3l9 7v10H15v-6H9v6H3Z"/></svg>
+        <span v-if="!compact">系统首页</span>
+      </NuxtLink>
+      <EditionSwitch v-if="cloud" sidebar :compact="compact" />
+      <button class="end-session" type="button" aria-label="结束试用" title="结束试用" @click="exitSession">
+        <el-icon><SwitchButton/></el-icon><span v-if="!compact">结束试用</span>
+      </button>
+    </nav>
+    <div v-else class="menu-container">
       <el-menu ref="menu" :default-active="props.defaultActive" class="custom-el-menu" :unique-opened="true" :collapse="compact" :collapse-transition="false">
         <div v-if="!compact" class="menu-group-title">数据管理</div>
         <el-sub-menu index="1" aria-label="数据接入">
@@ -67,7 +92,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { PRODUCT_NAME, PRODUCT_SHORT_NAME } from '~/utils/product'
-import { Menu, Close, Fold, Expand } from '@element-plus/icons-vue'
+import { Menu, Close, Fold, Expand, SwitchButton, Search } from '@element-plus/icons-vue'
 import type { MenuInstance } from 'element-plus'
 
 // 定义 props 接收父组件（各个页面）传来的激活项 index
@@ -80,6 +105,26 @@ const props = defineProps({
 })
 
 const router = useRouter()
+const route = useRoute()
+const clinical = String(useRuntimeConfig().public.clinicalPreview) === 'true'
+const cloud = String(useRuntimeConfig().public.cloudEdition) === 'true'
+const sections = computed(() => [
+  {title:'职业健康管理',items:[
+    {text:'随访工作台',to:'/workbench',icon:'desk',current:route.path==='/workbench'},
+    {text:'专项档案',to:'/assessment?scope=group',icon:'file',current:route.path==='/assessment'},
+    {text:'报告中心',to:'/reports',icon:'library',current:route.path==='/reports'},
+  ]},
+  {title:'分析与干预',items:[
+    {text:'数据接入',to:'/datainput',icon:'intake',current:route.path==='/datainput'},
+    {text:'数据整理',to:'/data-cleaning',icon:'organize',current:route.path==='/data-cleaning'},
+    {text:'风险分析',to:'/risk',icon:'risk',current:route.path.startsWith('/risk')},
+    {text:'方案推荐',to:'/plan',icon:'plan',current:route.path.startsWith('/plan')},
+  ]},
+  {title:'知识服务',items:[
+    {text:'职业暴露图谱',to:'/causal',icon:'causal',current:route.path==='/causal'},
+    {text:'医学知识问答',to:'/agent',icon:'qa',current:route.path==='/agent'},
+  ]},
+] as const)
 const navigationId = `system-navigation-${useId()}`
 const collapsed = useState<boolean>('navigation:collapsed', () => false)
 const isMobile = ref(import.meta.client && window.matchMedia('(max-width: 1024px)').matches)
@@ -103,6 +148,17 @@ const closeMobile = (restoreFocus = true) => {
   restoreContent()
   if (restoreFocus) nextTick(() => mobileTrigger.value?.focus())
 }
+const shortcut=import.meta.client&&/Mac/.test(navigator.platform)?'⌘':'Ctrl'
+const finder=inject<()=>void>('openFinder')
+function openFinder(){
+  if(isMobile.value)closeMobile()
+  nextTick(()=>finder?.())
+}
+const promptEnd=inject<()=>void>('openEndSession')
+function exitSession(){
+  if(isMobile.value)closeMobile()
+  nextTick(()=>promptEnd?.())
+}
 const openMobile = async () => {
   mobileOpen.value = true
   await nextTick()
@@ -123,6 +179,11 @@ const syncViewport = () => {
   closeMobile(false)
 }
 const handleKey = (event: KeyboardEvent) => {
+  if(clinical && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k' && !document.querySelector('dialog[open], .el-overlay:not([style*="display: none"]) .el-dialog')){
+    event.preventDefault()
+    openFinder()
+    return
+  }
   if (!mobileOpen.value) return
   if (event.key === 'Escape') { event.preventDefault(); closeMobile(); return }
   if (event.key !== 'Tab') return
@@ -323,5 +384,48 @@ $border-light: #E2E8F0;
   .sidebar.is-mobile .brand-logo { padding-inline: 16px; }
   .sidebar.is-mobile .navigation-toggle { width: 44px; height: 44px; }
 }
+.is-clinical.sidebar:not(.is-mobile):not(.is-collapsed){width:clamp(226px,16.7vw,256px)!important}
+.is-clinical.sidebar{background:#fff;box-shadow:none;border-color:#e8ebf1}
+.is-clinical .brand-logo{background:transparent;padding:0 15px 0 21px;gap:10px;height:74px;min-height:64px;border:0;flex-shrink:0}
+.is-clinical .brand-logo .clinic-mark{width:30px;height:30px}
+.is-clinical .brand-logo .brand-title{color:#171a24;font-size:15px;letter-spacing:-.015em;line-height:1.5;font-weight:680}
+.is-clinical .brand-logo .brand-subtitle{color:#747e8f;font-size:11px;line-height:1.45;font-weight:450;margin:1px 0 0}
+.is-clinical .navigation-toggle{width:30px;height:34px;background:none;border:0;color:#657082;border-radius:8px}
+.is-clinical .navigation-toggle svg{width:19px;height:19px;color:inherit}
+.is-clinical .navigation-toggle:hover{background:#eff3f8;color:#252f44}
+.clinic-menu{display:flex;flex:1;min-height:0;flex-direction:column;overflow:auto;padding:0 14px 13px;overscroll-behavior:contain}
+.clinic-menu p{font-size:12px;font-weight:500;color:#737e91;line-height:1.5;margin:26px 13px 10px}
+.clinic-menu a,.end-session,.find-tools{box-sizing:border-box;display:flex;flex:none;align-items:center;gap:13px;padding:0 13px;min-height:43px;margin:2px 0;border:0;border-radius:12px;font:inherit;font-size:14px;font-weight:500;line-height:1.45;text-align:left;text-decoration:none;color:#354053;cursor:pointer;background:none;transition:background-color .15s,color .15s}
+.clinic-menu a:hover,.end-session:hover{background:#f4f6fa;color:#141b29}
+.clinic-menu a.selected{background:#eaf1ff;color:#154ecf;font-weight:650}
+.clinic-menu a.selected :deep([data-sidebar-icon]){stroke-width:1.85}
+.clinic-menu :deep([data-sidebar-icon]),.clinic-menu a>svg{width:20px;height:20px;padding:0;margin:0}
+.clinic-menu div:last-of-type{padding-bottom:20px}
+.clinic-menu .back-to-home{margin-top:auto;border-top:1px solid #eceff4;padding-top:10px;border-radius:0;min-height:51px}
+.end-session,.clinic-menu .back-to-home{font-size:14px;color:#555f72;font-weight:480}
+.end-session:hover,.end-session:focus-visible{color:#983523;background:#fff4f2}
+.end-session .el-icon{font-size:19px}
+.find-tools{background:#f4f6f9;color:#636e80;font-size:13px;font-weight:440;min-height:39px;gap:10px;margin:6px 0 0}
+.find-tools:hover{background:#eaeef5;color:#222c41}
+.find-tools .el-icon{font-size:17px}
+.find-tools kbd{margin-left:auto;white-space:nowrap;color:#707a8d;font:500 11px/1.6 "Segoe UI",sans-serif;letter-spacing:.02em;border:1px solid #e6e9ee;background:#fff;border-radius:5px;padding:0 5px}
+@media screen and (min-width:1025px){
+  .sidebar.is-clinical{border-color:#eaeaf0}
+  .sidebar.is-clinical:not(.is-collapsed) .brand-logo{padding-inline:16px 10px;gap:8px}
+  .sidebar.is-clinical .brand-subtitle{white-space:nowrap}
+  .is-clinical .clinic-menu p{color:#777883;letter-spacing:.015em;font-weight:490;margin-bottom:9px}
+  .is-clinical .find-tools{background:#f6f6f8;color:#70727d;border-radius:12px}
+  .is-clinical .clinic-menu a{color:#42434c;min-height:44px;font-size:14px;font-weight:480}
+  .is-clinical .clinic-menu a.selected{background:#f0f0f6;color:#28283c;font-weight:640}
+  .is-clinical .clinic-menu a:hover{background:#f6f6f9;color:#21212d}
+  .is-clinical .clinic-menu a.selected :deep(svg){color:#5452a2}
+}
+.is-clinical.is-collapsed .brand-logo{padding:0;justify-content:center}
+.is-collapsed .clinic-menu div{border-bottom:1px solid #e6eaf0;padding-block:8px}
+.is-collapsed .clinic-menu a,.is-collapsed .end-session,.is-collapsed .find-tools{justify-content:center;padding-inline:0}
+.is-collapsed .clinic-menu .back-to-home{border:0}
+.is-collapsed .clinic-menu :deep([data-sidebar-icon]){margin:0}
+@media(max-height:850px){.clinic-menu p{margin-top:18px;margin-bottom:7px}.clinic-menu a{min-height:39px}.clinic-menu div:last-of-type{padding-bottom:12px}.is-clinical .brand-logo{height:66px}}
+@media(max-width:1024px){.is-clinical .navigation-toggle{width:44px;height:44px}.clinic-menu a{min-height:44px}.is-clinical.is-mobile{box-shadow:10px 0 60px #14274c20}.mobile-navigation-bar:has(+.is-clinical){background:#ffffffed;backdrop-filter:blur(18px)}}
 @media print { .sidebar, .mobile-navigation-bar, .navigation-backdrop { display: none !important; } }
 </style>

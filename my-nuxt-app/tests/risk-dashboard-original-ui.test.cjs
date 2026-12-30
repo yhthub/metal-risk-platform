@@ -2,7 +2,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
-const childProcess = require('node:child_process')
 const assert = require('node:assert/strict')
 const root = path.resolve(__dirname, '..')
 const pnpm = path.join(root, 'node_modules/.pnpm')
@@ -30,42 +29,34 @@ const row = { target: 'sbp', label_zh: '收缩压', unit: 'mmHg', prediction: 12
 const result = { person_id: '<img src=x onerror=alert(1)>', results: [row, { ...row, target: 'uacr', prediction: 999, status: 'INSUFFICIENT_VALIDATED_ACCURACY' }] }
 const fixture = { target: 'sbp', label_zh: '收缩压', unit: 'mmHg', status: 'AVAILABLE', model_family: ['xgboost'], explanation: { status: 'AVAILABLE', scale_label: 'mmHg', base_value: 120, raw_prediction: 123.4, additivity_error: 0, items: [{ feature: 'pb', label_zh: '血铅', value: 5 }, { feature: 'age', label_zh: '年龄', value: -2 }, { feature: 'other_unprovided_model_features', label_zh: '其他未提供特征的缺失分支', value: .4 }] }, dose_response: { status: 'AVAILABLE', feature: 'pb', unit: 'ug/dL', values: [{ x: 1, prediction: 122 }, { x: 2, prediction: 124 }], current_value: 1.5 }, joint_response: { status: 'AVAILABLE', x_feature: 'pb', y_feature: 'cd', x_unit: 'ug/dL', y_unit: 'ug/L', x_values: [1, 2], y_values: [.3, .5], values: [[0, 0, 122], [1, 0, 123], [0, 1, 124], [1, 1, 125]] } }
 
-check('single-person page excludes a population ranking while preserving six original and seven real diagrams', () => {
-  for (const name of ['system-layout', 'main-content', 'ep-header', 'pipeline-steps', 'data-source-banner', 'model-selector-card', 'gemini-thinking-container', 'results-dashboard', 'results-grid', 'bottom-action-bar', 'model-meta-footer']) assert(source.includes('class="' + name + '"'), name)
-  assert.equal((parsed.descriptor.template.content.match(/class="result-card /g) || []).length, 13)
-  const originalSection = parsed.descriptor.template.content.split('data-original-diagrams>')[1].split('<section class="supplementary-analysis">')[0]
-  assert.equal((originalSection.match(/class="result-card /g) || []).length, 6)
-  const originalTitles = ['高危预警对象人群占比', '致病元凶权重榜', '毒物剂量-致病突变曲线', '高发职业病靶向预测', '双毒物“狼狈为奸”协同放大效应', '风险推手与保护因素拆解']
-  const positions = originalTitles.map(title => originalSection.indexOf(title))
-  assert(positions.every(position => position >= 0))
-  assert.deepEqual(positions, [...positions].sort((a, b) => a - b))
-  for (const ref of ['originalGaugeRef', 'originalImportanceRef', 'originalDoseRef', 'originalJointRef']) assert(originalSection.includes('ref="' + ref + '"'))
-  assert(!source.includes('特异性高危易感人群预警榜'))
-  const cohortComponent = fs.readFileSync(path.join(root, 'app/components/RiskCohortDashboard.vue'), 'utf8')
-  const compositeComponent = fs.readFileSync(path.join(root, 'app/components/RiskCohortWarning.vue'), 'utf8')
-  assert.match(cohortComponent, /<RiskCohortWarning/)
-  assert.match(compositeComponent, /特异性高危易感人群预警榜/)
-  assert.match(compositeComponent, /buildWarningRankOption/)
-  assert.match(source, /模型实时计算 · 补充分析/)
-  for (const ref of ['warningRankRef', 'dashGaugeRef', 'toxinWeightRef', 'doseResponseRef', 'jointEffectRef']) assert(source.includes('ref="' + ref + '"'), ref)
-  const old = childProcess.execFileSync('git', ['show', '8562f92:my-nuxt-app/app/pages/risk/index.vue'], { cwd: root, encoding: 'utf8' })
-  const oldStyle = compiler.parse(old).descriptor.styles[0].content.trim().replace(/\r\n/g, '\n')
-  assert(parsed.descriptor.styles[0].content.replace(/\r\n/g, '\n').includes(oldStyle))
-  assert.match(source, /grid-template-columns: repeat\(6, 1fr\)/)
+check('seven real diagrams, data source review and responsive result grid without prototype panels', () => {
+  const template = parsed.descriptor.template.content
+  for (const name of ['system-layout', 'main-content', 'ep-header', 'assessment-settings', 'sample-paths', 'review-grid', 'gemini-thinking-container', 'results-dashboard', 'results-grid', 'bottom-action-bar']) {
+    assert(template.includes('class="' + name), name)
+  }
+  assert.equal((template.match(/class="result-card /g) || []).length, 7)
+  for (const label of ['当前对象指标估计', '当前对象可估计结局占比', '局部特征贡献份额', '全血铅输入敏感性', '多结局指标估计', '双金属联合输入响应', '本次对象的局部贡献拆解']) assert(template.includes(label), label)
+  for (const ref of ['warningRankRef', 'dashGaugeRef', 'toxinWeightRef', 'doseResponseRef', 'jointEffectRef']) assert(template.includes('ref="' + ref + '"'), ref)
+  assert.doesNotMatch(template, /original-disease-empty|data-original-diagrams|致病元凶权重榜|特异性高危易感人群预警榜|Dr\./)
+  const cohort = fs.readFileSync(path.join(root, 'app/components/RiskCohortDashboard.vue'), 'utf8')
+  const warning = fs.readFileSync(path.join(root, 'app/components/RiskCohortWarning.vue'), 'utf8')
+  assert.match(cohort, /<RiskCohortWarning/)
+  assert.match(warning, /群体综合相对预警/)
+  assert.match(warning, /buildWarningRankOption/)
+  assert.match(source, /grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/)
+  assert.match(source, /@media screen and \(max-width: 600px\)/)
   assert.match(source, /<el-dialog/)
-  assert(!/prediction-layout|input-panel|outcome-grid/.test(source))
+  assert.match(source, /<PipelineSteps :current="3"/)
 })
-check('original model dictionary retains twenty entries but nineteen prototype choices are disabled', () => {
-  const ast = ts.createSourceFile(filename, parsed.descriptor.scriptSetup.content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-  const declaration = ast.statements.find(node => ts.isVariableStatement(node) && node.declarationList.declarations.some(item => item.name.getText(ast) === 'availableModels'))
-  const exports = {}
-  vm.runInNewContext(ts.transpileModule(declaration.getText(ast) + '\nexports.models=availableModels.value', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, { exports, ref: value => ({ value }) })
-  assert.equal(exports.models.length, 20)
-  assert.equal(exports.models.filter(model => !model.disabled).length, 1)
-  assert.match(exports.models[0].type, /XGBoost \/ CatBoost/)
-  assert.match(source, /:disabled="model.disabled"/)
-  assert.match(source, /原型 · 未接入/)
-  assert.match(source, /selectedModel.value !== 'm1'/)
+check('only the server-provided model version and estimated target count are shown; archives stay separate', () => {
+  assert.doesNotMatch(source, /availableModels|selectedModel|原型 · 未接入|多组学与环境监测/)
+  assert.match(source, /serviceStatus\.estimate_target_count/)
+  assert.match(source, /serviceStatus\.model_version/)
+  assert.match(source, /!serviceStatus\?\.ready \|\| controlsBusy \|\| intakeNeedsTransfer/)
+  assert.match(source, /<div v-if="clinicalPreview" class="sample-option archive-entry"/)
+  assert.match(source, /'\/assessment\?scope=group' : '\/assessment'/)
+  assert.match(parsed.descriptor.template.content, /档案独立保存，不使用本次输入/)
+  assert.doesNotMatch(source, /P-017|G01/)
 })
 check('SFC script/template and original plus minimal additional SCSS compile offline', () => {
   assert.deepEqual(parsed.errors, [])
@@ -83,7 +74,9 @@ check('no static patient file, timed fake reasoning, curves or random response v
   assert.match(source, /watch\(draft/)
   assert.match(source, /onDeactivated/)
   assert.match(source, /resizeObserver\?\.disconnect/)
-  assert.match(source, /本次真实请求记录/)
+  assert.match(source, /<RiskAnalysisProgress/)
+  assert.match(source, /:entries="requestLogs"/)
+  assert.match(fs.readFileSync(path.join(root, 'app/components/RiskAnalysisProgress.vue'), 'utf8'), /本次分析记录/)
   assert(!/localStorage\s*\.|sessionStorage\s*\./.test(source))
 })
 check('single-person rank is one measured-unit estimate, with hidden values excluded and tooltips escaped', () => {

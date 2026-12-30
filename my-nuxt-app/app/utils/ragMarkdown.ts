@@ -19,7 +19,7 @@ const markdown = new MarkdownIt({
 // An inline rule keeps escapes/code intact; link labels retain standard parsing.
 markdown.inline.ruler.before('emphasis', 'rag_han_strong', (state, silent) => {
   if (silent || state.linkLevel > 0 || state.src[state.pos] !== '*' || state.src[state.pos - 1] === '*') return false
-  const match = /^\*\*((?:[\p{Script=Han}]{1,40}[：:]|\p{Script=Han}[\p{Script=Han}A-Za-z0-9，、；：:。！？（）“”‘’《》·— \t-]{0,238}[。！？]))\*\*(?=\p{Script=Han})/u.exec(
+  const match = /^\*\*((?:[\p{Script=Han}]{1,40}[：:]|\p{Script=Han}[\p{Script=Han}A-Za-z0-9，、；：:。！？（）“”‘’《》·— \t-]{0,238}[。！？）]))\*\*(?=\p{Script=Han})/u.exec(
     state.src.slice(state.pos, Math.min(state.posMax, state.pos + 486)),
   )
   if (!match) return false

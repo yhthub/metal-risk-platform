@@ -3,6 +3,15 @@
     <Sidebar default-active="5" />
 
     <main class="main-content">
+      <WorkspaceHeader v-if="clinicalPreview" title="典型干预方案报告">
+        <template #start>
+          <button type="button" @click="goBack"><el-icon><ArrowLeft /></el-icon>返回方案推荐</button>
+        </template>
+        <span>职业卫生评估员</span>
+        <button v-if="person" type="button" class="compact-action" aria-label="打印报告" title="打印报告" @click="handlePrint">
+          <el-icon><Printer /></el-icon><span>打印报告</span>
+        </button>
+      </WorkspaceHeader>
       <header class="ep-header">
         <div class="nav-wrapper">
           <div class="workspace-heading">
@@ -152,6 +161,7 @@ import { causalPlanOrigin } from '~/utils/causalNavigation'
 
 const router = useRouter()
 const route = useRoute()
+const clinicalPreview = String(useRuntimeConfig().public.clinicalPreview) === 'true'
 
 const { isReviewed } = usePlanChecks()
 const goBack = () => {

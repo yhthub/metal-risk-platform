@@ -52,6 +52,13 @@ export interface CohortView {
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const html = (value: unknown) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
+// The service returns the full, unrounded float64 mean in both locations.
+// NumPy and JS use different summation orders, so exact decimal equality is not required.
+function matchingMean(value: unknown, expected: number | null): boolean {
+  if (expected === null) return value === null
+  return finite(value) && finite(expected) && Math.abs(value - expected) <= 1e-9 * Math.max(1, Math.abs(expected))
+}
+
 /** Reject legacy pages and incomplete successes before they enter cohort state. */
 export function cohortResponseError(value: any): string | null {
   if (!value || value.complete !== true || value.analysis_scope !== 'all_uploaded_records' || value.has_more !== false || value.offset !== 0)
@@ -62,9 +69,15 @@ export function cohortResponseError(value: any): string | null {
     || value.processed_records + value.skipped_records !== value.total_records
     || !Array.isArray(value.records) || value.records.length !== value.total_records || !Array.isArray(value.summary))
     return '群体结果记录数不完整，未显示全群体结论。'
-  const targets = new Set<string>(value.summary.map((row: any) => row.target))
-  if (value.summary.length !== 12 || targets.size !== 12) return '群体结局列表不完整或重复。'
-  const counts = new Map<string, number>([...targets].map(target => [target, 0]))
+  const targets = new Map<string, { unit: string; count: number; sum: number; correction: number }>()
+  for (const row of value.summary) {
+    if (!row || typeof row.target !== 'string' || !row.target || targets.has(row.target)) return '群体结局列表不完整或重复。'
+    if (typeof row.unit !== 'string' || !row.unit.trim()) return '群体指标计量单位缺失。'
+    targets.set(row.target, { unit: row.unit, count: 0, sum: 0, correction: 0 })
+  }
+  if (targets.size !== 12) return '群体结局列表不完整或重复。'
+  if (targets.get('sbp')?.unit !== 'mmHg' || targets.get('dbp')?.unit !== 'mmHg')
+    return '群体血压指标缺失或单位不符，收缩压和舒张压均须为 mmHg。'
   const ids = new Set<string>(); let accepted = 0
   for (let index = 0; index < value.records.length; index++) {
     const row = value.records[index]
@@ -72,21 +85,33 @@ export function cohortResponseError(value: any): string | null {
       return '群体结果编号或原始行号不一致，未生成排序。'
     ids.add(row.person_id)
     if (row.status === 'ESTIMATES_NOT_DIAGNOSES') {
-      if (!row.input || !Array.isArray(row.results) || row.results.length !== 12) return '存在未完整计算的合格对象，未显示全群体结论。'
+      if (row.input?.person?.id !== row.person_id || !Array.isArray(row.results) || row.results.length !== 12) return '存在未完整计算的合格对象，未显示全群体结论。'
       const rowTargets = new Set<string>()
       for (const outcome of row.results) {
-        if (!outcome || !targets.has(outcome.target) || rowTargets.has(outcome.target)) return '对象的结局列表不完整或重复。'
+        const aggregate = targets.get(outcome?.target)
+        if (!aggregate || rowTargets.has(outcome.target)) return '对象的结局列表不完整或重复。'
+        if (outcome.unit !== aggregate.unit) return '群体汇总与逐人结果的计量单位不一致。'
         rowTargets.add(outcome.target)
-        if (predictionHasValue(outcome)) counts.set(outcome.target, (counts.get(outcome.target) || 0) + 1)
+        if (predictionHasValue(outcome)) {
+          // Compensated summation keeps checks stable for large uploads.
+          const addend = outcome.prediction - aggregate.correction
+          const next = aggregate.sum + addend
+          aggregate.correction = (next - aggregate.sum) - addend
+          aggregate.sum = next
+          aggregate.count++
+        }
       }
       accepted++
     } else if (row.status !== 'INPUT_NOT_ELIGIBLE' || row.results?.length) return '存在未完成或状态不明确的对象，未显示全群体结论。'
   }
   if (accepted !== value.processed_records || value.summary.length !== 12) return '群体汇总与全量对象不一致。'
   for (const summary of value.summary) {
-    const count = counts.get(summary.target) || 0
+    const { count, sum } = targets.get(summary.target)!
     if (summary.estimated_count !== count || summary.withheld_count !== accepted - count || summary.statistics?.n !== count)
       return '结局汇总与全部逐人结果不一致，未显示群体结论。'
+    const mean = count > 0 ? sum / count : null
+    if (!matchingMean(summary.mean_prediction, mean) || !matchingMean(summary.statistics.mean, mean))
+      return '群体均值与逐人估计值不一致，请重新分析。'
   }
   return null
 }
@@ -150,7 +175,8 @@ export function buildCohortGroupOption(result: CohortPredictionResponse, target:
   const groups = groupBy === 'gender' ? view.by_gender : view.by_age_band
   if (!groups.some(group => group.estimated_count > 0 && finite(group.mean_prediction))) return null
   return { tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (params: any[]) => params.map(item => {
-    const group = groups[item.dataIndex]
+    const group = Number.isInteger(item?.dataIndex) ? groups[item.dataIndex] : undefined
+    if (!group) return ''
     return html(group.label_zh) + '<br/>有效估计 ' + group.estimated_count + ' 人<br/>均值：' + formatPredictionNumber(group.mean_prediction) + ' ' + html(view.unit) + '<br/>组间描述，未调整混杂，不是因果效应'
   }).join('<br/>') }, grid: { left: 50, right: 24, top: 30, bottom: 48 },
     xAxis: { type: 'category', data: groups.map(group => groupBy === 'age' ? group.label_zh.split('（')[0] : group.label_zh), axisLabel: { interval: 0, fontSize: 10 } },

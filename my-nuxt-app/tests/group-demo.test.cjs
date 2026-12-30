@@ -8,7 +8,7 @@ const vue = require('vue')
 const pageSource = fs.readFileSync(path.join(__dirname, '../app/pages/datainput/index.vue'), 'utf8')
 const block = pageSource.match(/\/\/ PUBLIC_GROUP_DEMO_START[\s\S]*?\/\/ PUBLIC_GROUP_DEMO_END/)[0]
 const info = { id: 'nhanes_2017_2018_public_adults_300', rows: 300, eligible_records: 3739, cycle: '2017–2018', limitations: ['未加权'], source_links: [], sample_filename: 'public.csv' }
-const payload = { import_result: { file_id: 'new-independent-id', outcome_id: 'blood_pressure', analysis_records: 300 }, analysis: { kpis: { analysis_records: 300 } }, provenance: info }
+const payload = { import_result: { file_id: 'new-independent-id', outcome_id: 'blood_pressure', analysis_records: 300, total_records: 300 }, analysis: { metadata: { file_id: 'new-independent-id' }, kpis: { analysis_records: 300, total_records: 300 } }, provenance: info }
 const plain = value => JSON.parse(JSON.stringify(value))
 function createPage(overrides = {}) {
   const calls = { import: 0, confirms: 0, charts: 0, scrolls: 0, messages: [] }
@@ -17,7 +17,8 @@ function createPage(overrides = {}) {
     selectedOutcomeId: vue.ref('blood_pressure'), batchImportError: vue.ref(''), showDashboard: vue.ref(false), currentStep: vue.ref(1)
   }
   const context = vm.createContext({
-    ref: vue.ref, ...state, nextTick: vue.nextTick,
+    clinicalPreview: false,
+    ref: vue.ref, ...state, nextTick: vue.nextTick, verifiedSample: null, fullSampleLoading: vue.ref(false),
     predictionState: { markIntakeChanged() {} },
     getGroupDemo: async () => ({ success: true, data: structuredClone(info) }),
     importGroupDemo: async () => { calls.import += 1; return { success: true, data: structuredClone(payload) } },
@@ -27,7 +28,7 @@ function createPage(overrides = {}) {
     window: { scrollTo: () => { calls.scrolls += 1 } }, formatNumber: String,
     ...overrides
   })
-  vm.runInContext(`${block}\nglobalThis.demo = {loadGroupDemo,fillGroupDemo,groupDemoInfo,groupDemoSource,groupDemoError,groupDemoRunning,groupDemoLoading,groupDashboardRef}`, context)
+  vm.runInContext(`${block}\nglobalThis.demo = {loadGroupDemo,fillGroupDemo,cancelPendingImports,groupDemoInfo,groupDemoSource,groupDemoError,groupDemoRunning,groupDemoLoading,groupDashboardRef}`, context)
   return { state, demo: context.demo, calls }
 }
 
@@ -105,6 +106,39 @@ test('incomplete API response leaves existing valid result untouched', async () 
   assert.equal(demo.groupDemoSource.value, null)
 })
 
+test('late import after leaving the intake page cannot replace prior data', async () => {
+  let settle
+  const pending = new Promise(resolve => { settle = resolve })
+  const { demo, state, calls } = createPage({ importGroupDemo: () => pending })
+  await demo.loadGroupDemo()
+  const running = demo.fillGroupDemo()
+  demo.cancelPendingImports()
+  state.uploadResult.value = { file_id: 'later-source' }
+  settle({ success: true, data: structuredClone(payload) })
+  await running
+  assert.equal(state.uploadResult.value.file_id, 'later-source')
+  assert.equal(state.showDashboard.value, false)
+  assert.equal(calls.charts, 0)
+  assert.equal(state.isAnalyzing.value, false)
+})
+test('a different import, swapped public sample or mismatched counts cannot be committed', async () => {
+  for (const edit of [
+    p => { p.analysis.metadata.file_id = 'other-file' },
+    p => { p.provenance.id = 'nhanes_2017_2018_risk_demo_20' },
+    p => { p.analysis.kpis.total_records = 20 },
+    p => { p.import_result.total_records = 20 },
+    p => { p.provenance.rows = 20 }
+  ]) {
+    const data = structuredClone(payload)
+    edit(data)
+    const { demo, state, calls } = createPage({ importGroupDemo: async () => ({ success: true, data }) })
+    await demo.loadGroupDemo()
+    await demo.fillGroupDemo()
+    assert.equal(state.uploadResult.value, null)
+    assert.equal(calls.charts, 0)
+    assert.ok(demo.groupDemoError.value)
+  }
+})
 test('double-clicks do not create simultaneous demo imports', async () => {
   let resolve
   const pending = new Promise(done => { resolve = done })
@@ -134,7 +168,7 @@ test('labels preserve public survey scope and distinguish lifetime questionnaire
   assert.match(pageSource, /振荡式血压方法比较研究/)
   assert.match(pageSource, /不是临床诊断/)
   assert.match(pageSource, /真实公开子样本/)
-  assert.match(pageSource, /不是模拟数据，也不是职业人群/)
+  assert.match(pageSource, /公开调查记录，未加权，不代表职业人群或总体/)
   assert.match(pageSource, /载入 \$\{formatNumber\(payload.import_result.analysis_records\)\}/)
 })
 

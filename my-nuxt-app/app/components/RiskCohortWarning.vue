@@ -2,8 +2,8 @@
   <article class="cohort-warning-card" :class="stateClass" aria-label="全群综合相对预警">
     <header class="warning-header">
       <div class="header-copy">
-        <div class="eyebrow">COHORT · COMPOSITE SCREENING</div>
-        <h4>特异性高危易感人群预警榜 <span class="scope-badge">本批次相对预警 · 非临床诊断</span></h4>
+        <div class="eyebrow">批次内比较</div>
+        <h4>群体综合相对预警 <span class="scope-badge">本批次相对预警 · 非临床诊断</span></h4>
         <p>逐人计算 12 项结局，再将共同可用结局的全群名次转为百分位、等权合成；不再按某一个指标直接排序。</p>
       </div>
       <label class="threshold-control"><span>综合预警阈值 / 100</span><input type="number" :value="warning.threshold ?? ''" min="0" max="100" step="5" aria-label="综合预警阈值" @change="onThresholdChange" /></label>
@@ -25,8 +25,8 @@
         <div v-else class="insufficient-state" role="status"><div class="insufficient-icon" aria-hidden="true">!</div><span class="clear-kicker">暂不能形成综合预警</span><h5>可比较数据不足</h5><p>{{ warning.reason }}</p><p class="insufficient-boundary">需要至少 5 名可比较对象、至少 3 项共同有效结局。缺失与暂不出值不补零，也不显示绿色“无预警”。</p></div>
       </section>
 
-      <aside class="share-pane" aria-label="高危预警对象人群占比">
-        <h5>高危预警对象人群占比</h5><p class="share-subtitle">按综合分达到当前阈值计算，不是患病率。</p>
+      <aside class="share-pane" aria-label="达到预警阈值的对象占比">
+        <h5>达到预警阈值的对象占比</h5><p class="share-subtitle">按综合分达到当前阈值计算，不是患病率。</p>
         <div v-if="shareOption" ref="shareRef" class="warning-share-chart"></div>
         <div v-else class="share-unavailable"><strong>—</strong><span>暂不计算占比</span></div>
         <div class="share-counts"><div><span>相对预警对象</span><strong>{{ warning.status === 'INSUFFICIENT_DATA' ? '—' : warning.warning_count }}<small> 人</small></strong></div><div><span>可比较对象 · 占比分母</span><strong>{{ warning.evaluated_count }}<small> 人</small></strong></div><div><span>未纳入综合比较</span><strong class="neutral-number">{{ warning.not_evaluated_count }}<small> 人</small></strong></div></div>

@@ -30,7 +30,7 @@
               <span class="step-dot" aria-hidden="true" />
               <div><p>{{ status === 'finishing' ? '正在整理分析结果' : `正在等待模型返回${scope === 'batch' ? '整批分析结果' : '分析结果'}` }}</p><span class="step-detail">{{ status === 'finishing' ? '正在准备本次分析的指标、图表与结果说明。' : scope === 'batch' ? '按本次导入的全部对象进行分析。' : '根据当前输入计算指标，并整理分析结果。' }}</span><span class="waiting-trace" aria-hidden="true" /></div>
             </li>
-            <li v-else-if="status === 'error' && error && !entries.some(entry => entry.includes(error))" class="progress-step progress-notice" data-progress-step>
+            <li v-else-if="status === 'error' && hasSeparateError" class="progress-step progress-notice" data-progress-step>
               <span class="step-dot" aria-hidden="true" /><p>{{ error }}</p>
             </li>
             <li v-else-if="status === 'interrupted'" class="progress-step progress-notice" data-progress-step>
@@ -57,6 +57,10 @@ const bodyId = `risk-progress-${useId()}`
 const expanded = ref(false)
 const cycle = ref(0)
 const running = computed(() => props.status === 'running' || props.status === 'finishing')
+const hasSeparateError = computed(() => {
+  const detail = props.error
+  return !!detail && !props.entries.some(entry => entry.includes(detail))
+})
 const title = computed(() => ({
   idle: '分析过程',
   running: props.scope === 'batch' ? '正在分析群体数据' : '正在分析当前对象',

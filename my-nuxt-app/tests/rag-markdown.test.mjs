@@ -55,6 +55,7 @@ test('Chinese sentence emphasis adjoining Chinese prose preserves the live answe
   const examples = [
     ['铅暴露与血压升高、高血压风险增加有关，尤其需要关注长期、累积暴露。', '但这不意味着…'],
     ['低水平暴露也值得重视，但其影响大小并非在所有研究中一致。', '低水平暴露…'],
+    ['混杂因素（confounding factor）', '是研究中的一个概念。'],
     ['排版样例'.repeat(30) + '。', '后续正文'],
   ]
   for (const [sentence, following] of examples) {

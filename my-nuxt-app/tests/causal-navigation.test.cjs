@@ -10,12 +10,14 @@ function load(name) {
   const source = fs.readFileSync(path.join(root, 'app/utils', name + '.ts'), 'utf8')
   const exports = {}
   const compilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions }).outputText, { exports, require: load })
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions }).outputText, { exports, require: load, URL })
   return exports
 }
 const { riskPathContext, causalPlanOrigin } = load('causalNavigation')
 const { knowledgeRelations } = load('knowledgeCatalog')
 const { elementNames } = load('knowledgeTypes')
+const { questionSections, searchQuestions, searchRelations, sameSourceStudies, relatedAtlas, librarySource } = load('clinicalKnowledge')
+const library = JSON.parse(fs.readFileSync(path.join(root, 'app/data/clinicalQuestions.json'), 'utf8'))
 const single = { charts: { target: 'sbp' }, prediction: { person_id: 'SZ-105', results: [{ target: 'sbp' }] } }
 const batch = { complete: true, summary: [{ target: 'sbp' }] }
 
@@ -80,4 +82,63 @@ test('each element has sourced findings, mechanisms and controls; original deep 
     assert.equal(new URL(r.source.url).protocol, 'https:', r.id)
     assert.ok(r.metals.every(metal => Object.hasOwn(elementNames, metal)), r.id)
   }
+})
+
+test('the clinical reader is an exact copy of the released public texts and links', () => {
+  const original = JSON.parse(fs.readFileSync(path.join(root, '../backend/app/data/prepared_qa_answers.json'), 'utf8'))
+  assert.deepEqual(library, original)
+  assert.equal(library.cases.length, 3)
+  assert.equal(library.cases.flatMap(q => q.references).length, 16)
+  for (const question of library.cases) {
+    const chapters = questionSections(question.answer)
+    assert.ok(chapters.length >= 2)
+    const reassembled = chapters.map(c => c.index ? '### ' + c.title + '\n\n' + c.body : c.body).join('\n\n')
+    assert.equal(reassembled, question.answer)
+    assert.deepEqual([...new Set(chapters.flatMap(c => c.citations))].sort(), question.references.map(r => r.citation_id).sort())
+    for (const ref of question.references) {
+      assert.equal(librarySource(ref.url), ref.url)
+      assert.ok(ref.title && ref.summary)
+    }
+    for (const link of relatedAtlas[question.id]) {
+      assert.ok(Object.hasOwn(elementNames, link.metal))
+      if (link.edge) assert.ok(knowledgeRelations.some(p => p.metals.includes(link.metal) && p.id === link.edge))
+    }
+  }
+  for (const invalid of ['javascript:void(0)', 'http://www.who.int', 'https://user@www.who.int', 'https://www.who.int.example', 'https://127.0.0.1:6140', 'not a url']) {
+    assert.equal(librarySource(invalid), '')
+  }
+})
+
+test('local search resolves section and source targets and respects metal combinations', () => {
+  const questions = library.cases
+  assert.equal(searchQuestions(questions, 'Ｐｂ　575')[0].section.index, 2)
+  assert.equal(searchQuestions(questions, '16906055')[0].reference.citation_id, 'E3')
+  assert.equal(searchQuestions(questions, '肾小管 Cd').length, 2)
+  assert.equal(searchQuestions(questions, 'AS,Cd')[0].item.id, 'mixed-metals')
+  assert.equal(searchQuestions(questions, '铅镉').length, 0)
+  assert.equal(searchQuestions(questions, '血铅 不属于检索库的词').length, 0)
+  assert.equal(searchRelations(knowledgeRelations, 'As Cd').length, 0)
+  for (const word of ['铅镉', 'Pb,Cd', 'cd、Pb', '铅 镉', '血铅与血镉']) {
+    const matching = searchRelations(knowledgeRelations, word)
+    assert.ok(matching.length, word)
+    assert.ok(matching.every(path => path.metals.length === 2 && path.metals.includes('Pb') && path.metals.includes('Cd')), word)
+  }
+  assert.ok(searchRelations(knowledgeRelations, '镉 β2微球蛋白').some(p => p.id === 'cd-proximal-tubule'))
+  assert.ok(searchRelations(knowledgeRelations, '铅 16906055').some(p => p.id === 'pb-sbp'))
+  assert.equal(searchRelations(knowledgeRelations, '未收录的问题42').length, 0)
+})
+
+test('same-source comparison does not mix studies or controls and preserves distinct outcomes', () => {
+  for (const edge of knowledgeRelations) {
+    const peers = sameSourceStudies(edge, knowledgeRelations)
+    for (const peer of peers) {
+      assert.notEqual(peer.id, edge.id)
+      assert.equal(peer.source.url.split('#')[0], edge.source.url.split('#')[0])
+      assert.ok(edge.study && peer.study)
+    }
+  }
+  const first = id => sameSourceStudies(knowledgeRelations.find(path => path.id === id), knowledgeRelations)[0]
+  assert.equal(first('pb-cd-albuminuria').id, 'pb-cd-egfr')
+  assert.equal(first('pb-egfr').id, 'cd-egfr')
+  assert.equal(first('pb-sbp'), undefined)
 })

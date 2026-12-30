@@ -38,7 +38,7 @@ function fixture(options = {}) {
     Object.assign(input.person, { id: String(93700 + index), age: 45, gender: index % 2 ? 'female' : 'male', gender_confirmed: true, bmi: 24, pb: 1, cd: .3, hg: 1 })
     return { row_number: index + 1, person_id: String(93700 + index), status: 'ESTIMATES_NOT_DIAGNOSES', input, results: warningLogic.COHORT_WARNING_TARGETS.map((item, targetIndex) => ({ target: item.target, label_zh: item.label_zh, unit: item.unit, prediction: targetIndex < usable ? 100 + index : null, status: targetIndex < usable ? 'EXPLORATORY_ESTIMATE' : 'INSUFFICIENT_VALIDATED_ACCURACY', reason: targetIndex < usable ? null : '验证准确性不足，暂不出值' })) }
   })
-  return { model_version: 'offline-ui-fixture', run_id: 'not-a-model-run', profile: 'basic', file_id: 'FILE-aabbccdd', analysis_scope: 'all_uploaded_records', complete: true, total_records: n, processed_records: n, skipped_records: 0, offset: 0, limit: n, has_more: false, records, summary: warningLogic.COHORT_WARNING_TARGETS.map((item, index) => ({ ...item, estimated_count: index < usable ? n : 0, withheld_count: index < usable ? 0 : n, statistics: { n: index < usable ? n : 0 } })), warnings: [] }
+  return { model_version: 'offline-ui-fixture', run_id: 'not-a-model-run', profile: 'basic', file_id: 'FILE-aabbccdd', analysis_scope: 'all_uploaded_records', complete: true, total_records: n, processed_records: n, skipped_records: 0, offset: 0, limit: n, has_more: false, records, summary: warningLogic.COHORT_WARNING_TARGETS.map((item, index) => ({ ...item, estimated_count: index < usable ? n : 0, withheld_count: index < usable ? 0 : n, mean_prediction: index < usable ? 100 + (n - 1) / 2 : null, statistics: { n: index < usable ? n : 0, mean: index < usable ? 100 + (n - 1) / 2 : null } })), warnings: [] }
 }
 async function render(result, threshold = 80) {
   const app = vue.createSSRApp(component, { result, threshold })
@@ -68,7 +68,7 @@ test('ALERT displays composite warning and evaluated denominator, not a selected
   assert.equal(summary.status, 'ALERT')
   assert.match(html, /state-alert/)
   assert.match(html, /综合相对预警对象/)
-  assert.match(html, /高危预警对象人群占比/)
+  assert.match(html, /达到预警阈值的对象占比/)
   assert.match(html, /可比较对象 · 占比分母/)
   assert.match(html, /共同结局 7 \/ 12 项/)
   assert.match(html, /P-000010/)
@@ -86,6 +86,7 @@ test('a sufficiently high threshold shows the new green no-warning state with he
   const result = fixture()
   // Opposing ranks yield max score below 100 without inventing values or changing model accuracy.
   result.records.forEach((record, index) => { record.results[1].prediction = 200 - index })
+  result.summary[1].mean_prediction = result.summary[1].statistics.mean = 200 - (result.records.length - 1) / 2
   const summary = warningLogic.buildCohortWarning(result, 100)
   assert.equal(summary.status, 'CLEAR')
   const html = await render(result, 100)

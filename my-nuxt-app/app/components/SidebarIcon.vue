@@ -2,7 +2,16 @@
   <svg class="sidebar-icon" :data-sidebar-icon="name" viewBox="0 0 24 24"
     fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"
     stroke-linejoin="round" aria-hidden="true" focusable="false">
-    <g v-if="name === 'intake'">
+    <g v-if="name === 'desk'">
+      <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18m-12 0v12m3-6h2l1-2 1.4 4 1-2H19"/>
+    </g>
+    <g v-else-if="name === 'file'">
+      <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18m-12 5h6m-3-3v6"/>
+    </g>
+    <g v-else-if="name === 'library'">
+      <rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M8 11h8M8 15h5"/>
+    </g>
+    <g v-else-if="name === 'intake'">
       <path d="M5 10.5 3.5 15v4a1.5 1.5 0 0 0 1.5 1.5h14a1.5 1.5 0 0 0 1.5-1.5v-4L19 10.5M3.5 15H8l1.5 2h5l1.5-2h4.5"/>
       <path class="accent" d="M12 3.5v9m-3-3 3 3 3-3"/>
     </g>
@@ -33,7 +42,7 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ name: 'intake' | 'organize' | 'risk' | 'causal' | 'plan' | 'qa' }>()
+defineProps<{ name: 'desk' | 'file' | 'library' | 'intake' | 'organize' | 'risk' | 'causal' | 'plan' | 'qa' }>()
 </script>
 
 <style scoped>

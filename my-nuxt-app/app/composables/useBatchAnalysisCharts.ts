@@ -13,6 +13,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2)
     })
     chart.setOption({
+      animation: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
       animationDuration: 900,
       animationDurationUpdate: 500,
       animationEasing: 'cubicOut',
@@ -25,7 +26,8 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
     charts.push(chart)
   }
 
-  const colors = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899']
+  const colors = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899'] as const
+  const seriesColor = (index: number) => colors[index % colors.length] ?? colors[0]
   const axisLine = { show: false }
   const splitLine = { lineStyle: { type: 'dashed', color: '#E2E8F0' } }
   const tooltipStyle = {
@@ -268,12 +270,12 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       smooth: true,
       symbol: 'none',
       data: item.values,
-      itemStyle: { color: colors[index] },
+      itemStyle: { color: seriesColor(index) },
       lineStyle: { width: 2.2 },
       areaStyle: {
         color: verticalGradient(
-          `${colors[index]}55`,
-          `${colors[index]}05`
+          `${seriesColor(index)}55`,
+          `${seriesColor(index)}05`
         )
       },
       emphasis: { focus: 'series', lineStyle: { width: 3.5 } }
@@ -298,10 +300,10 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       data: item.values,
       barMaxWidth: 18,
       itemStyle: {
-        color: verticalGradient(`${colors[index]}CC`, colors[index]),
+        color: verticalGradient(`${seriesColor(index)}CC`, seriesColor(index)),
         borderRadius: [4, 4, 0, 0]
       },
-      emphasis: { itemStyle: { shadowBlur: 10, shadowColor: `${colors[index]}55` } }
+      emphasis: { itemStyle: { shadowBlur: 10, shadowColor: `${seriesColor(index)}55` } }
     }))
   })
 
@@ -332,7 +334,11 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
           point.exposure_percentile,
           point.mean_dbp
         ]),
-      symbolSize: (data: number[]) => Math.max(9, Math.min(32, data[2] / 3)),
+      symbolSize: (data: number[]) => {
+        const percentile = data?.[2]
+        if (typeof percentile !== 'number' || !Number.isFinite(percentile)) return 0
+        return Math.max(9, Math.min(32, percentile / 3))
+      },
       itemStyle: {
         color: index === 0 ? 'rgba(59, 130, 246, 0.58)' : 'rgba(239, 68, 68, 0.7)',
         borderColor: '#fff',
@@ -369,7 +375,7 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
       },
       data: demographics.marital.map((item: any, index: number) => ({
         ...item,
-        itemStyle: { color: colors[index % colors.length] }
+        itemStyle: { color: seriesColor(index) }
       }))
     }]
   })
@@ -395,8 +401,8 @@ export const renderBatchAnalysisCharts = (analysis: any, echarts: any) => {
           ['#93C5FD', '#3B82F6'],
           ['#C4B5FD', '#6366F1'],
           ['#DDD6FE', '#8B5CF6']
-        ]
-        const [start, end] = gradients[index % gradients.length]
+        ] as const
+        const [start, end] = gradients[index % gradients.length] ?? gradients[0]
         return {
           value: item.value,
           itemStyle: {

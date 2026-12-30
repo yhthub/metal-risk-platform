@@ -32,7 +32,7 @@
     <div class="preparation-footer">
       <span class="preparation-status" role="status" aria-live="polite">
         <span class="status-dots" aria-hidden="true"><i /><i /><i /></span>
-        {{ stages[currentStage].status }}
+        {{ stages[currentStage]?.status ?? '正在载入干预方案' }}
       </span>
       <span class="preparation-note">准备完成后自动展开</span>
     </div>

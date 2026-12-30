@@ -16,7 +16,7 @@
     <div class="next-actions" aria-live="polite">
       <h4>{{ missing.length ? '待补充事项' : outstanding.length ? '优先核查' : '下一步安排' }}</h4>
       <ul v-if="missing.length"><li v-for="item in missing" :key="item.key">{{ item.action }}</li></ul>
-      <p v-else-if="outstanding.length">先确认{{ outstanding[0].title }}。{{ outstanding[0].action }}</p>
+      <p v-else-if="outstanding[0]">先确认{{ outstanding[0].title }}。{{ outstanding[0].action }}</p>
       <p v-else>三项资料已核对齐备。对照本方案的观察指标整理记录，将仍需判断的项目交职业卫生专业人员复核。</p>
     </div>
   </section>

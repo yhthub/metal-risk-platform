@@ -1,25 +1,32 @@
 <template>
-  <div class="system-layout">
+  <div class="system-layout" :class="{ 'plan-clinic': clinical }">
     <Sidebar default-active="5" />
     <main class="main-content">
+      <WorkspaceHeader v-if="clinical" title="方案推荐">
+        <template #start>
+          <NuxtLink to="/workbench"><el-icon><ArrowLeft /></el-icon>工作台</NuxtLink>
+        </template>
+        <NuxtLink to="/reports" class="compact-action" aria-label="报告中心" title="报告中心"><el-icon><Document /></el-icon><span>报告中心</span></NuxtLink>
+      </WorkspaceHeader>
       <header class="ep-header">
         <div class="nav-wrapper">
           <div class="nav-left">
-            <NuxtLink to="/" class="back-link"><el-icon><ArrowLeft /></el-icon> 系统首页</NuxtLink>
+            <NuxtLink :to="clinical?'/workbench':'/'" class="back-link"><el-icon><ArrowLeft /></el-icon>{{clinical?'工作台':'系统首页'}}</NuxtLink>
             <span class="divider" aria-hidden="true"></span>
             <span class="page-title-top">方案推荐</span>
           </div>
+          <NuxtLink v-if="clinical" to="/reports" class="back-link">报告中心 <el-icon><ArrowRight/></el-icon></NuxtLink>
         </div>
       </header>
 
       <div class="page-container workflow-page-container">
-        <PipelineSteps :current="planReady ? 4 : inputReady ? 3 : 1" :completed="planReady ? 3 : inputReady ? 2 : 0" />
-        <header class="plan-heading">
+        <PipelineSteps v-if="!staticPreview" :current="planReady ? 4 : inputReady ? 3 : 1" :completed="planReady ? 3 : inputReady ? 2 : 0" />
+        <header v-if="!clinical || staticPreview || planReady" class="plan-heading">
           <div class="plan-intro">
-            <img class="plan-art" data-platform-art="intervention-plan" :src="interventionArt" alt="" width="108" height="72">
+            <img v-if="!clinical" class="plan-art" data-platform-art="intervention-plan" :src="interventionArt" alt="" width="108" height="72">
             <div><h1>干预方案推荐</h1><p>衔接数据与风险分析，规划岗位防护、健康随访与交接安排。</p></div>
           </div>
-          <dl class="scope-counts" aria-label="方案库覆盖范围">
+          <dl v-if="!clinical || !planReady" class="scope-counts" aria-label="方案库覆盖范围">
             <div><dt>典型方案</dt><dd>{{ interventionPlans.length }}</dd></div>
             <div><dt>措施安排</dt><dd>{{ totalSteps }}</dd></div>
             <div><dt>暴露因素</dt><dd>{{ metalCount }}</dd></div>
@@ -27,28 +34,44 @@
         </header>
         <PlanPreparationLoading v-if="preparing" :mode="analysisMode || 'individual'" :stage="preparationStage" />
         <div v-else data-plan-content class="plan-content">
-        <PlanAnalysisContext v-if="planReady" @browse="openLibrary" />
-        <section v-else class="workflow-entry" aria-labelledby="workflow-entry-title">
+        <ClinicalDraft v-if="clinical && planReady"/>
+        <PlanAnalysisContext v-else-if="planReady" @browse="openLibrary" />
+        <section v-else-if="!staticPreview" class="workflow-entry" aria-labelledby="workflow-entry-title">
           <div class="entry-copy">
-            <span class="entry-eyebrow">从分析到行动</span>
-            <h2 id="workflow-entry-title">{{ inputReady ? '完成风险分析，继续制定干预安排' : '先了解暴露与健康状况，再进入方案推荐' }}</h2>
-            <p>{{ inputReady ? '本次数据已准备好。完成分析后，这里将接入当前对象与结果摘要，供你结合岗位情况查阅适用措施。' : '从数据接入开始，完成风险分析后进入本次干预工作台。也可以使用准备好的公开数据，体验完整流程。' }}</p>
+            <h1 v-if="clinical" id="workflow-entry-title">干预方案推荐</h1>
+            <span v-else class="entry-eyebrow">从分析到行动</span>
+            <h2 v-if="!clinical" id="workflow-entry-title">{{ inputReady ? '完成风险分析，继续制定干预安排' : '先了解暴露与健康状况，再进入方案推荐' }}</h2>
+            <p v-if="clinical" class="entry-lead">{{ inputReady ? '数据已就绪。完成风险分析后，结合岗位条件确定防护措施和随访安排。' : '结合风险分析与岗位暴露，制定防护措施、随访安排与复核清单。' }}</p>
+            <p v-else>{{ inputReady ? '本次数据已准备好。完成分析后，这里将接入当前对象与结果摘要，供你结合岗位情况查阅适用措施。' : '从数据接入开始，完成风险分析后进入本次干预工作台。也可以使用准备好的公开数据，体验完整流程。' }}</p>
             <div class="entry-actions">
-              <button type="button" class="experience-button" :disabled="startingExperience" @click="beginExperience"><el-icon><CircleCheck /></el-icon>{{ startingExperience ? '正在进入体验…' : '一键体验完整流程' }}</button>
+              <button type="button" class="experience-button" :disabled="startingExperience" @click="beginExperience"><el-icon><VideoPlay v-if="clinical"/><CircleCheck v-else /></el-icon>{{ startingExperience ? '正在进入体验…' : '一键体验完整流程' }}</button>
               <NuxtLink :to="inputReady ? { path: '/risk', query: { mode: inputMode } } : { path: '/datainput', query: { mode: inputMode } }">{{ inputReady ? '继续风险分析' : hasInput ? '继续完善数据' : '录入我的数据' }} →</NuxtLink>
             </div>
             <p class="entry-source">体验使用风险分析页同一批 20 人 NHANES 公开数据，实时完成导入与模型分析。</p>
             <p v-if="experienceError" class="entry-error" role="alert">{{ experienceError }}</p>
           </div>
+          <PulseRibbon v-if="clinical" class="entry-heart" />
           <ol class="entry-path" aria-label="体验流程">
-            <li :class="{ done: inputReady }"><span>{{ inputReady ? '✓' : '01' }}</span><div><strong>接入数据</strong><small>核对字段、样本与单位</small></div></li>
-            <li><span>02</span><div><strong>完成风险分析</strong><small>查看指标估计与分析依据</small></div></li>
-            <li><span>03</span><div><strong>进入方案推荐</strong><small>结合结果安排防护与随访</small></div></li>
+            <li :class="{ done: inputReady }"><span><el-icon v-if="clinical"><CircleCheck v-if="inputReady"/><Document v-else /></el-icon><template v-else>{{ inputReady ? '✓' : '01' }}</template></span><div><strong>接入数据</strong><small>核对字段、样本与单位</small></div></li>
+            <li><span><el-icon v-if="clinical"><DataAnalysis/></el-icon><template v-else>02</template></span><div><strong>完成风险分析</strong><small>查看指标估计与分析依据</small></div></li>
+            <li><span><el-icon v-if="clinical"><FirstAidKit/></el-icon><template v-else>03</template></span><div><strong>进入方案推荐</strong><small>结合结果安排防护与随访</small></div></li>
           </ol>
         </section>
 
+        <section class="bp-entry" aria-labelledby="bp-heading">
+          <div>
+            <span class="bp-context"><svg v-if="clinical" viewBox="0 0 26 24" width="24" height="22" fill="none" aria-hidden="true"><path d="M1 13h5l3-9 5 16 4-12 2 5h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>铅镉复合暴露 · 12 周模拟随访</span>
+            <h2 id="bp-heading">高血压专项干预方案</h2>
+            <p>查看个人用药与血压变化，或对照群体分层管理和复评名单。案例使用独立的归档数据。</p>
+          </div>
+          <div class="bp-links">
+            <NuxtLink v-if="clinical" to="/assessment?scope=group" class="bp-profile">专项档案<el-icon><ArrowRight/></el-icon></NuxtLink>
+            <NuxtLink to="/plan/hypertension"><el-icon><User /></el-icon>个人方案</NuxtLink>
+            <NuxtLink to="/plan/hypertension?scope=group"><el-icon><OfficeBuilding /></el-icon>群体方案</NuxtLink>
+          </div>
+        </section>
         <section v-if="!showLibrary" class="case-preview" aria-labelledby="case-preview-title">
-          <header><div><h2 id="case-preview-title">典型干预案例</h2><p>先了解不同岗位的干预思路，或从上方开始完整体验。</p></div><button type="button" @click="openLibrary">浏览全部 {{ interventionPlans.length }} 个案例 →</button></header>
+          <header><div><h2 id="case-preview-title">典型干预案例</h2><p v-if="clinical && !planReady">{{ interventionPlans.length }} 个独立案例，涵盖 {{ metalCount }} 种暴露因素和 {{ totalSteps }} 项干预措施。</p><p v-else>这些职业案例独立于本次分析，供查阅相应岗位的防护措施及随访安排。</p></div><button type="button" @click="openLibrary">浏览全部 {{ interventionPlans.length }} 个案例 →</button></header>
           <div class="case-preview-grid">
             <button v-for="item in featuredPlans" :key="item.id" type="button" class="case-preview-card" :class="item.level" @click="selectPerson(item.id)">
               <span class="case-kicker">{{ item.level === 'level1' ? '一级预防' : '二级预防' }} · {{ item.factors }}</span>
@@ -62,7 +85,7 @@
           <NuxtLink :to="{ path: '/causal', query: causalOrigin.back }">返回路径与依据 →</NuxtLink>
         </div>
         <section v-if="showLibrary" id="plan-case-library" class="case-library" tabindex="-1">
-        <header class="library-heading"><div><h2>典型干预方案库</h2><p>以下为独立的职业案例；结合本次分析与实际岗位情况，由专业人员确认适用措施。</p></div><NuxtLink v-if="!planReady && !causalOrigin" to="/plan">返回体验入口</NuxtLink></header>
+        <header class="library-heading"><div><h2>典型干预方案库</h2><p><template v-if="clinical && !planReady">{{ interventionPlans.length }} 个独立案例，涵盖 {{ metalCount }} 种暴露因素和 {{ totalSteps }} 项干预措施。</template>请由专业人员结合分析结果与实际岗位情况确认适用措施。</p></div><NuxtLink v-if="!planReady && !causalOrigin" to="/plan">返回体验入口</NuxtLink></header>
         <nav class="workspace-views" aria-label="选择案例视图">
           <NuxtLink :to="{ path: '/plan', query: { ...originQuery, person: selectedPerson.id } }" :aria-current="coverage ? 'false' : 'page'"><el-icon><Document /></el-icon>案例方案详情</NuxtLink>
           <NuxtLink :to="{ path: '/plan', query: { ...originQuery, view: 'coverage' } }" :aria-current="coverage ? 'page' : 'false'"><el-icon><Grid /></el-icon>岗位案例总览</NuxtLink>
@@ -142,7 +165,7 @@
 
 <script setup>
 import { computed, nextTick, onActivated, reactive, ref, watch } from 'vue'
-import { ArrowLeft, CircleCheck, Collection, Document, FirstAidKit, Grid, List, Reading, Sunny } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, CircleCheck, VideoPlay, DataAnalysis, Collection, Document, FirstAidKit, Grid, List, Reading, Sunny, User, OfficeBuilding } from '@element-plus/icons-vue'
 import { getInterventionPlan, interventionPlans, plansByLevel } from '~/utils/interventionPlans'
 import { causalPlanOrigin } from '~/utils/causalNavigation'
 import { PRODUCT_SHORT_NAME } from '~/utils/product'
@@ -152,6 +175,8 @@ import interventionArt from '~/assets/illustrations/workflow/intervention-plan.s
 useHead({ title: `方案推荐 · ${PRODUCT_SHORT_NAME}` })
 const router = useRouter()
 const route = useRoute()
+const clinical = String(useRuntimeConfig().public.clinicalPreview) === 'true'
+const staticPreview = String(useRuntimeConfig().public.staticPlanPreview) === 'true'
 const causalOrigin = computed(() => causalPlanOrigin(route.query))
 const coverage = computed(() => route.query.view === 'coverage' || Boolean(causalOrigin.value && !getInterventionPlan(route.query.person)))
 const totalSteps = interventionPlans.reduce((sum, plan) => sum + plan.workflow.length, 0)
@@ -159,7 +184,7 @@ const metalCount = new Set(interventionPlans.flatMap(plan => plan.factors.split(
 const { planReady, analysisCompletion, analysisMode, inputReady, inputMode, hasInput, startPlanExperience, cancelPlanExperience } = usePredictionState()
 const { preparing, stage: preparationStage } = usePlanPreparation({ planReady, analysisCompletion, isPlanRoute: computed(() => route.path.replace(/\/+$/, '') === '/plan') })
 const originQuery = computed(() => causalOrigin.value?.origin || (planReady.value ? { from: 'risk', mode: analysisMode.value } : {}))
-const showLibrary = computed(() => planReady.value || coverage.value || Boolean(getInterventionPlan(route.query.person)))
+const showLibrary = computed(() => (!clinical && planReady.value) || coverage.value || Boolean(getInterventionPlan(route.query.person)))
 const featuredPlans = ['SZ-105', 'SZ-089', 'SZ-402'].map(getInterventionPlan).filter(Boolean)
 const startingExperience = ref(false)
 const experienceError = ref('')
@@ -213,6 +238,13 @@ function goToSection(id) {
 </script>
 
 <style scoped>
+.clinical-preview .plan-heading { margin: 0 0 20px; }
+.clinical-preview .plan-heading h1 { font-size:clamp(24px,2.1vw,30px); line-height:1.4; }
+.clinical-preview .plan-heading p { font-size:14px; margin-top:5px; }
+
+
+
+
 * { box-sizing: border-box; }
 .system-layout { display: flex; height: 100vh; overflow: hidden; background: #f5f7fa; color: #202f47; }
 .main-content { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100vh; overflow-y: auto; }
@@ -226,6 +258,14 @@ function goToSection(id) {
 .header-caption { color: #8a9caf; font-size: 12px; }
 .page-container { flex: 1 0 auto; width: 100%; max-width: 1400px; margin: 0 auto; padding: 30px 36px 48px; min-width: 0; box-sizing: border-box; }
 .plan-content { display: contents; }
+.bp-entry { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; padding:clamp(18px,2vw,30px); margin:16px 0 28px; border-radius:16px; border:1px solid #cddff2; background:linear-gradient(110deg,#f8fbff,#eaf3ff); }
+.bp-entry span { color:#235b9f; font-size:13px; font-weight:600; }
+.bp-entry h2 { margin:7px 0; font-size:22px; font-weight:700; color:#173559; }
+.bp-entry p { color:#526881; font-size:14px; line-height:1.75; max-width:46em; }
+.bp-links { display:flex; flex-wrap:wrap; gap:10px; }
+.bp-links a { display:flex; align-items:center; gap:8px; padding:11px 16px; font-size:14px; font-weight:600; background:white; color:#1c4d9b; border:1px solid #bdd2ee; border-radius:9px; text-decoration:none; }
+.bp-links a:first-child { color:white; background:#2659ba; border-color:#2659ba; }
+.bp-links a:hover { box-shadow:0 2px 10px #203e7321; }
 .plan-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
 .plan-intro { display: flex; align-items: center; gap: clamp(12px, 1.4vw, 22px); }
 .plan-art { display: block; flex: none; width: clamp(74px, 7.5vw, 108px); height: auto; }
@@ -349,3 +389,5 @@ function goToSection(id) {
   .plan-section { scroll-margin-top: 72px; }
 }
 </style>
+
+<style scoped src="../../assets/css/plan-clinic.css"></style>

@@ -97,7 +97,9 @@ const componentFor = (getApiInfo, publicDemo = false) => {
   check('public mode removes access settings and dialog, with a normal-flow data privacy note', () => {
     assert.match(appSource, /<button v-if="!publicDemo" class="access-settings-trigger"/)
     assert.match(appSource, /<el-dialog v-if="!publicDemo"/)
-    assert.match(appSource, /<p v-if="publicDemo" class="public-demo-note" role="note"/)
+    assert.match(appSource, /<p v-if="cloud" class="public-demo-note local-note" role="note">公开演示.*HTTP 连接未加密，请勿输入真实健康资料/)
+    assert.match(appSource, /<p v-else-if="clinical" class="public-demo-note local-note" role="note">本地演练.*请勿录入真实健康资料/)
+    assert.match(appSource, /<p v-else-if="publicDemo" class="public-demo-note" role="note"/)
     assert.match(appSource, /公开或脱敏数据/)
     assert.match(appSource, /\.public-demo-note \{ position: static;/)
   })
@@ -167,6 +169,17 @@ const componentFor = (getApiInfo, publicDemo = false) => {
     assert.equal(prefixedCalls[1].url, '/zhiwei/api/datainput/cleaning/schema?outcome_id=blood_pressure')
     assert.equal(/\$fetch|fetch\(/.test(parsed.descriptor.scriptSetup.content), false)
     assert.equal(prefixedCalls[0].options.headers.Authorization, 'Bearer site-token')
+  })
+  const cloudCalls = []
+  const cloudApi = evaluate(apiSource, {
+    useRuntimeConfig: () => ({ app: {baseURL: '/zhiwei/next/'}, public: {cloudEdition: true, apiBase: '/zhiwei'} }),
+    $fetch: async (url, options) => { cloudCalls.push({ url, options }); return validInfo }
+  }).useApi()
+  await cloudApi.getApiInfo()
+  await cloudApi.getPredictionStatus()
+  check('optimized route does not prepend its SPA directory to shared API paths', () => {
+    assert.deepEqual(cloudCalls.map(call=>call.url), ['/zhiwei/api/info','/zhiwei/api/risk/status'])
+    for (const call of cloudCalls) assert.equal(call.options.baseURL, '')
   })
   let notices = 0
   const unsubscribe = secondPage.onAccessRequired(() => { notices++ })

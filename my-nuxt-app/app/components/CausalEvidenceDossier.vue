@@ -12,7 +12,7 @@
         <table v-if="studies.length">
           <thead><tr><th scope="col">研究对象</th><th scope="col">观察指标</th><th scope="col">主要发现</th></tr></thead>
           <tbody>
-            <tr v-for="path in studies" :key="path.id" :data-study-row="path.id">
+            <tr v-for="path in studies" :key="path.id" :data-study-row="path.id" :class="{ chosen:path.id === selectedId }">
               <th scope="row"><span class="type" :class="path.kind">{{ path.studyType }}<template v-if="path.source.year"> · {{ path.source.year }}</template></span>
                 <button class="inspect" :data-inspect-path="path.id" :aria-label="'图中查看：' + path.to" @click="$emit('inspect', path.id)">{{ path.to }} <el-icon><Aim /></el-icon></button>
                 <span class="population">{{ path.study.population }}</span></th>
@@ -27,7 +27,7 @@
       <section class="control-sheet" aria-labelledby="control-heading">
         <header class="sheet-title"><h3 id="control-heading" tabindex="-1">岗位防护核查</h3><span>{{ controls.length }} 项措施</span></header>
         <ol v-if="controls.length">
-          <li v-for="path in controls" :key="path.id" :data-control-row="path.id">
+          <li v-for="path in controls" :key="path.id" :data-control-row="path.id" :class="{ chosen:path.id === selectedId }">
             <span class="pin" aria-hidden="true"><el-icon><Operation /></el-icon></span>
             <div class="control-body">
               <span class="work">{{ path.from }}</span>
@@ -50,29 +50,33 @@ import { Aim, Operation, Reading, TopRight } from '@element-plus/icons-vue'
 import sourceIndexArt from '~/assets/illustrations/workflow/source-index.svg?no-inline'
 import type { FieldCheck, KnowledgeRelation, StudyComparison } from '~/utils/knowledgeTypes'
 
-const props = defineProps<{ paths: KnowledgeRelation[]; name: string }>()
+const props = defineProps<{ paths: KnowledgeRelation[]; name: string; selectedId?: string }>()
 defineEmits<{ inspect: [id: string] }>()
 const studies = computed(() => props.paths.filter((p): p is KnowledgeRelation & { study: StudyComparison } => !!p.study))
 const controls = computed(() => props.paths.filter((p): p is KnowledgeRelation & { field: FieldCheck } => !!p.field))
 const sources = computed(() => new Set(props.paths.map(p => p.source.url.split('#')[0])).size)
 </script>
 <style scoped>
-.dossier { margin-top:clamp(24px,2.4vw,38px); color:#223e48; }
+.dossier { margin-top:clamp(20px,1.8vw,30px); color:#27435a; }
 .dossier-heading, .sheet-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .dossier-heading { display:grid; grid-template-columns:auto minmax(0,1fr) auto; justify-content:stretch; margin-bottom:15px; }
 .index-art { display:block; width:84px; height:auto; }
 .dossier h2,.dossier h3,.dossier p { margin:0; }
-.dossier h2 { color:#1e4144; font-size:clamp(21px,1.9vw,28px); line-height:1.35; letter-spacing:-.035em; }
+.dossier h2 { color:#122f47; font-size:clamp(19px,1.5vw,23px); line-height:1.35; font-weight:680; }
 .dossier-heading p { margin-top:4px; color:#52666c; font-size:13px; line-height:1.6; }
 .source-count,.sheet-title > span,.type,.work { font-size:12px; }
 .source-count { display:inline-flex; align-items:center; gap:6px; color:#425d63; white-space:nowrap; }
-.sheets { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(275px,.93fr); gap:clamp(14px,1.35vw,22px); align-items:start; }
+.sheets { display:grid; grid-template-columns:minmax(0,1.9fr) minmax(290px,1fr); gap:clamp(14px,1.35vw,22px); align-items:start; }
 .study-sheet,.control-sheet { min-width:0; border:1px solid #d4dedb; background:#fff; border-radius:10px; overflow:hidden; }
 .sheet-title { background:#eaf2ef; color:#204f4f; padding:15px clamp(13px,1.35vw,22px); border-top:3px solid #316c67; border-bottom:1px solid #d7e3de; }
 .sheet-title h3 { font-size:18px; font-weight:700; line-height:1.3; }.sheet-title > span { color:#51676a; }
 .sheet-title h3 { scroll-margin-top:18px; }.sheet-title h3:focus-visible { outline:2px solid #32666b; outline-offset:3px; }
 @media(max-width:1024px) { .sheet-title h3 { scroll-margin-top:76px; } }
-.control-sheet .sheet-title { color:#49405f; background:#f0eff5; border-top-color:#786986; border-bottom-color:#e0dde8; }
+.control-sheet .sheet-title { color:#214b83; background:#edf4fa; border-top-color:#2057ac; border-bottom-color:#dce5eb; }
+.study-sheet .chosen { background:#f1f9f7; box-shadow:inset 3px 0 #096961; }
+.control-sheet .chosen .pin { color:white; border-color:#2057ac; background:#2057ac; }
+.chosen .inspect::after { content:'当前'; display:inline-block; margin-left:6px; color:#096961; font-size:12px; font-weight:500; }
+.control-sheet .chosen .inspect::after { color:#2057ac; }
 table { width:100%; border-collapse:collapse; table-layout:fixed; text-align:left; }
 thead th { font-size:12px; color:#52696b; font-weight:650; background:#f7f9f8; padding:9px 14px; }
 thead th:first-child { width:34%; }thead th:nth-child(2) { width:25%; }
@@ -90,7 +94,7 @@ tbody th,td { padding:15px 14px; border-top:1px solid #e0e8e6; vertical-align:to
 ol { margin:0; padding:3px clamp(13px,1.35vw,22px) 0; list-style:none; }
 li { display:grid; grid-template-columns:23px 1fr; gap:9px; padding:16px 0; }
 li + li { border-top:1px solid #e2e6e9; }.control-body { min-width:0; }
-.pin { margin-top:2px; display:grid; place-items:center; width:23px; height:23px; border:1px solid #dbd6e3; color:#766384; border-radius:6px; background:#f8f6fa; }
+.pin { margin-top:2px; display:grid; place-items:center; width:23px; height:23px; border:1px solid #d4e0f0; color:#2057ac; border-radius:6px; background:#f3f7fb; }
 .control-body p,.record { font-size:13px; line-height:1.75; }.control-body p { margin:5px 0; }
 .record { display:flex; align-items:baseline; gap:7px; color:#56656b; }.record strong { flex:none; color:#63596d; font-size:12px; }
 .empty { padding:20px; font-size:13px; color:#52656d; }

@@ -1,16 +1,47 @@
 <template>
-  <div class="system-layout agent-chat-page">
+  <div class="system-layout" :class="showDesk ? 'clinical-reader-page' : 'agent-chat-page'">
     <Sidebar default-active="6" />
-    <main class="main-content">
+    <LazyRagReferenceDesk v-if="showDesk" :live="!clinicalPreview" :asking="!clinicalPreview && !wantsLibrary"
+      :has-chat="!!chatHistory.length" @ask-example="sendQuickPrompt">
+      <template #ask>
+        <form class="ask-box" aria-label="在线提问" @submit.prevent="sendMessage">
+          <textarea ref="inputRef" v-model="userInput" rows="2" maxlength="2000" aria-label="医学问题"
+            placeholder="输入你的问题，例如「工作中接触镉，怎样做好防护？」" @keydown="handleInputKeydown" />
+          <div class="ask-controls">
+            <button class="service-status" type="button" :class="{ available:serviceAvailable }"
+              :disabled="checkingStatus" title="刷新服务状态" @click="refreshStatus">
+              <span class="status-dot" />{{ serviceLabel }}<el-icon><RefreshRight /></el-icon>
+            </button>
+            <small v-if="userInput.length">{{ userInput.length }}/2000</small>
+            <button class="ask-submit" type="submit" aria-label="发送" title="发送" :disabled="!userInput.trim() || !canSend">
+              <el-icon><Position /></el-icon>
+            </button>
+          </div>
+        </form>
+        <p v-if="!checkingStatus && !serviceAvailable" class="ask-error" role="status">暂时无法在线回答。可刷新服务状态，或切换到「查找资料」阅读已收录的内容。</p>
+      </template>
+    </LazyRagReferenceDesk>
+    <main v-else class="main-content">
+      <WorkspaceHeader v-if="optimizedEdition" title="医学知识问答">
+        <template #start><NuxtLink to="/agent?view=library"><el-icon><Reading /></el-icon>查找资料</NuxtLink></template>
+        <button type="button" :class="{ available: serviceAvailable && !checkingStatus }" :disabled="isGenerating || checkingStatus"
+          title="刷新服务状态" :aria-label="'刷新服务状态，' + serviceLabel" @click="refreshStatus">
+          <span class="status-dot" />{{ serviceLabel }}<el-icon><RefreshRight /></el-icon>
+        </button>
+        <button type="button" class="primary" :disabled="isGenerating || !chatHistory.length" @click="newConversation">
+          <el-icon><Plus /></el-icon>新对话
+        </button>
+      </WorkspaceHeader>
       <header class="page-header">
         <div class="page-heading">
-          <NuxtLink to="/" class="home-link"><el-icon><ArrowLeft /></el-icon> 系统首页</NuxtLink>
+          <NuxtLink v-if="optimizedEdition" to="/agent?view=library" class="home-link"><el-icon><Reading /></el-icon> 查找资料</NuxtLink>
+          <NuxtLink v-else to="/" class="home-link"><el-icon><ArrowLeft /></el-icon> 系统首页</NuxtLink>
           <h1>医学知识问答</h1>
           <p>查阅医学资料，理解职业暴露与健康相关问题。</p>
         </div>
         <div class="header-actions">
           <button class="service-status" :class="{ available: serviceAvailable, checking: checkingStatus }" :disabled="isGenerating || checkingStatus" title="刷新服务状态" @click="refreshStatus">
-            <span class="status-dot" />{{ checkingStatus ? '正在连接' : serviceAvailable ? '服务可用' : '暂不可用' }}<el-icon><RefreshRight /></el-icon>
+            <span class="status-dot" />{{ serviceLabel }}<el-icon><RefreshRight /></el-icon>
           </button>
           <el-button class="new-chat" plain :disabled="isGenerating || !chatHistory.length" @click="newConversation"><el-icon><Plus /></el-icon><span>新对话</span></el-button>
         </div>
@@ -90,7 +121,7 @@
               <div class="send-actions"><small v-if="userInput.length">{{ userInput.length }}/2000</small><el-button type="primary" :loading="isGenerating" :disabled="!userInput.trim() || !canSend" @click="sendMessage"><el-icon v-if="!isGenerating"><Position /></el-icon>{{ isGenerating ? '回答中' : '发送' }}</el-button></div>
             </div>
           </section>
-          <p class="privacy-note">回答仅供健康信息参考，不替代专业诊疗建议；请勿输入个人敏感信息</p>
+          <p class="privacy-note">回答仅供健康信息参考，不能替代专业诊疗。<span v-if="publicDemo">公开站连接未加密，</span>请勿输入个人敏感信息。</p>
         </div>
       </footer>
 
@@ -115,7 +146,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onDeactivated, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowRight, Collection, DocumentCopy, InfoFilled, Plus, Position, RefreshRight } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Collection, DocumentCopy, InfoFilled, Plus, Position, Reading, RefreshRight } from '@element-plus/icons-vue'
 import { plainAnswer, sourceLabel, sourceUrl, retrievalPresentation, chatAvailability, isGeneralKnowledgeAnswer, generalKnowledgeNotice, responseEvidence } from '~/utils/ragPresentation'
 import type { EvidenceCard, RagMessage } from '~/utils/ragPresentation'
 import type { AgentStreamPhase } from '~/utils/agentStream'
@@ -130,6 +161,9 @@ useHead({ title: `医学知识问答 · ${PRODUCT_SHORT_NAME}` })
 
 type VisitorMessage = RagMessage & { generationTruncated?: boolean; partialContent?: string; streamPhase?: AgentStreamPhase; preparedRequested?: boolean }
 const { agentChatStream, getAgentStatus, getModels, setApiKey } = useApi()
+// Keep local lookup terms out of chat history and model requests.
+const optimizedEdition = String(useRuntimeConfig().public.clinicalPreview) === 'true'
+const clinicalPreview = optimizedEdition && String(useRuntimeConfig().public.cloudEdition) !== 'true'
 const publicDemo = String(useRuntimeConfig().public.publicDemo) === 'true'
 const accessKey = ref('')
 const runtimeStatus = ref<Record<string, any> | null>(null)
@@ -141,6 +175,9 @@ const userInput = ref('')
 const enableDeepThink = ref(true)
 const isGenerating = ref(false)
 const chatHistory = ref<VisitorMessage[]>([])
+const route = useRoute()
+const wantsLibrary = computed(() => route.query.view === 'library' || !!route.query.topic)
+const showDesk = computed(() => optimizedEdition && (clinicalPreview || wantsLibrary.value || !chatHistory.value.length))
 const messageListRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const evidenceDrawerVisible = ref(false)
@@ -159,6 +196,7 @@ const quickPrompts = [
 const modelReady = computed(() => runtimeStatus.value?.model?.ready === true && localModels.value.some(model => model.name === currentModel.value && model.ready))
 const retrievalState = computed(() => retrievalPresentation(runtimeStatus.value?.retrieval))
 const serviceAvailable = computed(() => chatAvailability(runtimeStatus.value, modelReady.value, retrievalState.value.ready))
+const serviceLabel = computed(() => checkingStatus.value ? '正在连接' : serviceAvailable.value ? '服务可用' : '暂不可用')
 const successfulHistory = () => {
   const history: { role: 'user' | 'assistant'; content: string }[] = []
   for (let index = 0; index < chatHistory.value.length - 1; index++) {
@@ -169,7 +207,7 @@ const successfulHistory = () => {
   return history.slice(-12)
 }
 const preparedEligible = computed(() => quickPrompts.some(prompt => prompt.question === userInput.value.trim()) && successfulHistory().length === 0)
-const canSend = computed(() => !isGenerating.value && (preparedEligible.value || (serviceAvailable.value && !checkingStatus.value)))
+const canSend = computed(() => !clinicalPreview && !isGenerating.value && (preparedEligible.value || (serviceAvailable.value && !checkingStatus.value)))
 const corpusName = computed(() => runtimeStatus.value?.corpus?.name || '')
 const messageRetrieval = (msg: VisitorMessage) => retrievalPresentation(msg.retrieval, { bm25: msg.sparseHits.length, medcpt: msg.denseHits.length })
 const generalAnswerNotice = '本次回答未获检索资料支持，仅供一般知识参考'
@@ -217,7 +255,7 @@ const friendlyError = (error: string) => {
   return '暂时无法完成回答，请稍后重试。'
 }
 const refreshStatus = async () => {
-  if (checkingStatus.value || isGenerating.value) return
+  if (clinicalPreview || checkingStatus.value || isGenerating.value) return
   checkingStatus.value = true
   statusError.value = ''
   try {
@@ -324,7 +362,7 @@ const interruptGeneration = () => {
 }
 const sendMessage = async () => {
   const question = userInput.value.trim()
-  if (!question || isGenerating.value) return
+  if (clinicalPreview || !question || isGenerating.value) return
   if (question.length > 2000) { ElMessage.warning('问题超过 2000 字符，请缩短后提交。'); return }
   if (!canSend.value) { ElMessage.warning('问答服务暂时不可用，请重新连接后再试。'); return }
   // Send only successful prior turns; interface notices and failed requests are not model context.
@@ -390,20 +428,44 @@ const sendMessage = async () => {
     }
   }
 }
-onMounted(refreshStatus)
+onMounted(() => { if (!clinicalPreview && !wantsLibrary.value) void refreshStatus() })
+watch(wantsLibrary, library => {
+  if (library || clinicalPreview) return
+  if (!runtimeStatus.value) void refreshStatus()
+  if (chatHistory.value.length) void scrollToBottom()
+})
 // Keep completed conversations cached; an unfinished streamed turn is interrupted on departure.
 onDeactivated(interruptGeneration)
 onBeforeUnmount(interruptGeneration)
 </script>
 
 <style scoped>
+.ask-box { padding:20px 20px 14px; border-radius:23px; border:1px solid #dce5f3; background:white; box-shadow:0 10px 36px #203c690b; }
+.ask-box:focus-within { border-color:#94b7ff; box-shadow:0 0 0 3px #215fed0b,0 10px 32px #24457d0d; }
+.ask-box textarea { font:inherit; font-size:17px; line-height:1.6; width:100%; min-height:64px; padding:0 4px; box-sizing:border-box; border:0; outline:0; color:#152843; resize:vertical; background:transparent; }
+.ask-box textarea::placeholder { color:#6f7c95; }
+.ask-controls { display:flex; align-items:center; gap:12px; margin-top:12px; color:#536480; }
+.ask-controls .service-status { margin-right:auto; display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+.ask-controls .ask-submit { flex:none; display:grid; place-items:center; width:42px; height:42px; background:#215fed; border:0; border-radius:50%; color:white; font-size:20px; cursor:pointer; }
+.ask-controls .ask-submit:disabled { background:#aac4fb; cursor:default; }
+.ask-controls .ask-submit:hover:enabled { background:#164ece; }
+.ask-error { margin:12px 0 0; text-align:center; font-size:14px; color:#91551e; }
+@media(max-width:600px) { .ask-box { padding:14px; } .ask-box textarea { font-size:16px; } .ask-controls .service-status { display:inline-flex; } }
 :global(.application-root > .agent-chat-page ~ .public-demo-note) { display: none; }
 .system-layout { --chat-width: 1280px; --chat-gutter: clamp(20px, 2.5vw, 48px); display: flex; height: 100vh; height: 100dvh; overflow: hidden; background: #f7f9fc; color: #263c54; font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
 .system-layout :deep(.sidebar) { height: 100%; overflow-y: auto; }
+.clinical-reader-page { background:#f4f7fa; color:#122f47; font-family:inherit; }
+@media print { .system-layout.clinical-reader-page { display:block; height:auto; overflow:visible; background:#fff; } }
 .main-content { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .page-header { flex-shrink: 0; display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 18px 32px 17px; border-bottom: 1px solid #e7edf4; background: #fff; }
 .home-link { display: inline-flex; align-items: center; gap: 5px; color: #8190a3; text-decoration: none; font-size: 12px; margin-bottom: 9px; }
 .home-link:hover { color: #2578b6; }
+@media screen and (min-width:1025px) {
+  .workspace-header + .page-header { display:contents; }
+  .workspace-header + .page-header::after, .workspace-header + .page-header .home-link,
+  .workspace-header + .page-header .header-actions { display:none; }
+  .workspace-header + .page-header .page-heading { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
 .page-heading h1 { margin: 0; color: #233a53; font-size: 23px; font-weight: 650; letter-spacing: .04em; }
 .page-heading p { margin: 7px 0 0; font-size: 13px; line-height: 1.6; color: #7c8ca0; }
 .header-actions { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }

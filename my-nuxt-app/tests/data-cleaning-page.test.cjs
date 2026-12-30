@@ -31,7 +31,9 @@ function createPage(overrides = {}, browser = {}) {
   const context = vm.createContext({
     PRODUCT_SHORT_NAME: '智能干预与决策支持系统',
     ref: vue.ref, reactive: vue.reactive, computed: vue.computed, watch: vue.watch,
-    onMounted: () => {}, nextTick: vue.nextTick, useHead: () => {}, useApi: () => api,
+    onMounted: () => {}, onBeforeUnmount: () => {}, onDeactivated: () => {}, nextTick: vue.nextTick, useHead: () => {}, useApi: () => api,
+    useState: (_, init) => vue.ref(init()),
+    useRouter: () => ({ push: async path => { calls.path = path; return browser.redirectFailure } }),
     useRuntimeConfig: () => ({ app: { baseURL: '/zhiwei/' } }),
     fetch: async url => {
       calls.fetch.push(url)
@@ -44,13 +46,13 @@ function createPage(overrides = {}, browser = {}) {
     setTimeout: callback => { callback(); return 1 }
   })
   vm.runInContext(`${script}\nglobalThis.page = {
-    loadSchema, selectSourceFile, requestDemo, loadDemo, restoreExactMappings, setAllColumns, addFilter, validateSettings, runCleaning, downloadResult,
+    suspendCleaning, loadSchema, selectSourceFile, requestDemo, loadDemo, restoreExactMappings, setAllColumns, addFilter, validateSettings, runCleaning, downloadResult,
     confirmAndRecheck, keepOnlyRequiredColumns, removeInvalidSystemRows, qualityReasonText, auditLabel,
     schema, schemaError, sourceFile, sourceInfo, sourceError, mode, systemMappings, customColumns,
     rowStart, rowEnd, filters, trimText, dropBlankRows, dropDuplicates, confirmSystemSemantics,
     dropInvalidSystemRows, requireCompleteSystemRows, hasInvalidSystemRows,
     options, result, processError, canPreview, canDownload, previewing, inspecting,
-    busy, demoLoading, demoActive, demoError, demoReplaceRequested
+    busy, demoLoading, demoActive, demoError, demoReplaceRequested, extendedDemoActive, cleanedHandoff, canTransfer, visibleMappings, unmappedOnly
   }`, context)
   return { page: context.page, calls }
 }
@@ -461,4 +463,84 @@ test('repeated demo clicks while loading issue only one fetch and one inspection
   assert.equal(page.sourceFile.value.name, '数据清洗体验_合成示例.xlsx')
   assert.equal(page.demoActive.value, true)
   assert.equal(page.busy.value, false)
+})
+
+test('export handoff requires current, confirmed system output and never auto-imports', async () => {
+  const { page, calls } = await completeSystemPage()
+  await page.downloadResult(true)
+  assert.equal(page.cleanedHandoff.value, null)
+  assert.equal(calls.download.length, 0)
+  await page.runCleaning()
+  await page.downloadResult(true)
+  assert.equal(calls.path, '/datainput?mode=batch&from=cleaning')
+  assert.equal(page.cleanedHandoff.value.file.name, 'cleaned_system.csv')
+  assert.equal(page.cleanedHandoff.value.rows, 2)
+  assert.equal(page.cleanedHandoff.value.synthetic, false)
+  assert.equal(calls.clicks, 0)
+  page.cleanedHandoff.value = null
+  page.trimText.value = false
+  await page.downloadResult(true)
+  assert.equal(page.cleanedHandoff.value, null)
+  page.mode.value = 'custom'
+  await page.runCleaning()
+  await page.downloadResult(true)
+  assert.equal(calls.download.length, 1)
+  assert.equal(page.cleanedHandoff.value, null)
+})
+
+test('an interrupted transfer removes pending file without invalidating the reviewed preview', async () => {
+  const { page } = await completeSystemPage({}, { redirectFailure: true })
+  await page.runCleaning()
+  await page.downloadResult(true)
+  assert.equal(page.cleanedHandoff.value, null)
+  assert.equal(page.canDownload.value, true)
+  assert.match(page.processError.value, /手动导入/)
+})
+
+test('separate synthetic BMI sample fetches the extended file and requires mapping confirmation', async () => {
+  const { page, calls } = createPage()
+  await page.loadSchema()
+  page.requestDemo(true)
+  for (let i=0; i<12 && page.demoLoading.value; i++) await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(calls.fetch, ['/zhiwei/examples/cleaning_demo_synthetic_bmi.xlsx'])
+  assert.equal(page.extendedDemoActive.value, true)
+  assert.equal(page.confirmSystemSemantics.value, false)
+  page.unmappedOnly.value = true
+  assert.equal(page.visibleMappings.value.length, 1)
+  page.systemMappings.PBCD_J__LBXBPB = 'lead'
+  assert.equal(page.visibleMappings.value.length, 0)
+  page.confirmSystemSemantics.value = true
+  await page.runCleaning()
+  await page.downloadResult(true)
+  assert.equal(page.cleanedHandoff.value.synthetic, true)
+})
+
+test('leaving the page invalidates a pending export before it can download or navigate', async () => {
+  for (const transfer of [true, false]) {
+    const pending = deferred()
+    const { page, calls } = await completeSystemPage({ downloadCleanedData: () => pending.promise })
+    await page.runCleaning()
+    const running = page.downloadResult(transfer)
+    assert.equal(page.busy.value, true)
+    page.suspendCleaning()
+    pending.resolve(ok(new Blob(['a,b,c'], { type: 'text/csv' })))
+    await running
+    assert.equal(page.busy.value, false)
+    assert.equal(page.cleanedHandoff.value, null)
+    assert.equal(calls.clicks, 0)
+    assert.ok(!calls.path)
+    assert.equal(page.canDownload.value, true)
+  }
+})
+test('a late returning example does not replace an already selected file after navigation', async () => {
+  const pending = deferred()
+  const { page, calls } = await completeSystemPage({}, { fetch: () => pending.promise })
+  const previous = page.sourceFile.value
+  const running = page.loadDemo()
+  page.suspendCleaning()
+  pending.resolve({ ok: true, blob: async () => new Blob(['a,b,c']) })
+  await running
+  assert.equal(page.sourceFile.value, previous)
+  assert.equal(page.busy.value, false)
+  assert.equal(calls.inspect.length, 1)
 })

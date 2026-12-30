@@ -5,6 +5,7 @@
   "scripts": {
     "build": "nuxt build",
     "dev": "cross-env NODE_OPTIONS=--max-old-space-size=4096 nuxt dev",
+    "dev:plan": "cross-env NUXT_PUBLIC_PUBLIC_DEMO=true NUXT_PUBLIC_STATIC_PLAN_PREVIEW=true nuxt dev --host 127.0.0.1 --port 6138",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare"
@@ -16,9 +17,11 @@
     "@nuxt/ui": "^3.0.0-alpha.14",
     "@nuxtjs/color-mode": "^4.0.0",
     "dayjs": "^1.11.20",
+    "docx": "9.5.1",
     "echarts": "^6.0.0",
     "element-plus": "^2.14.0",
     "gsap": "^3.15.0",
+    "hash.js": "1.1.7",
     "markdown-it": "15.0.3",
     "nuxt": "^4.4.2",
     "vue": "^3.5.33"

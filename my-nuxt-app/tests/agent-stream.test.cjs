@@ -179,18 +179,20 @@ function fakeClock() {
     pending: () => timers.size,
   }
 }
-function loadPage(minimumMs = 0) {
-  const requests = [], hooks = {}
+function loadPage(minimumMs = 0, clinicalPreview = false, cloudEdition = false, query = {}) {
+  const route = vue.reactive({ query })
+  const requests = [], hooks = {}, probes = []
   const clock = fakeClock()
-  const component = evaluate(agentScript + '\nexport { refreshStatus, sendMessage, sendQuickPrompt, chatHistory, userInput, isGenerating, canSend, referenceCards, citationIds, retryQuestion, messageListRef };', {
-    useHead() {}, useRuntimeConfig: () => ({ public: { publicDemo: true } }),
+  const component = evaluate(agentScript + '\nexport { refreshStatus, sendMessage, sendQuickPrompt, chatHistory, userInput, isGenerating, canSend, referenceCards, citationIds, retryQuestion, messageListRef, showDesk, wantsLibrary };', {
+    useHead() {}, useRoute: () => route, watch: vue.watch,
+    useRuntimeConfig: () => ({ public: { publicDemo: true, clinicalPreview, cloudEdition } }),
     useApi: () => ({
-      getAgentStatus: async () => ({ success: true, data: { can_chat: true, model: { ready: true }, corpus: { ready: true } } }),
-      getModels: async () => ({ success: true, data: { default: 'test', models: [{ name: 'test', ready: true }] } }),
+      getAgentStatus: async () => { probes.push('status'); return { success: true, data: { can_chat: true, model: { ready: true }, corpus: { ready: true } } } },
+      getModels: async () => { probes.push('models'); return { success: true, data: { default: 'test', models: [{ name: 'test', ready: true }] } } },
       agentChatStream: (question, options) => { const response = deferred(); requests.push({ question, options, ...response }); return response.promise },
     }),
     require: name => {
-      if (name === 'vue') return { ...vue, onMounted() {}, onDeactivated: callback => { hooks.deactivate = callback }, onBeforeUnmount: callback => { hooks.unmount = callback } }
+      if (name === 'vue') return { ...vue, onMounted: callback => { hooks.mount = callback }, onDeactivated: callback => { hooks.deactivate = callback }, onBeforeUnmount: callback => { hooks.unmount = callback } }
       if (name === 'element-plus') return { ElMessage: { warning() {} } }
       if (name === '@element-plus/icons-vue') return {}
       if (name === '~/utils/ragPresentation') return presentation
@@ -203,10 +205,54 @@ function loadPage(minimumMs = 0) {
       throw new Error('Unexpected import ' + name)
     },
   })
-  return { component, requests, hooks, clock }
+  return { component, requests, probes, hooks, clock, route }
 }
+
+test('clinical reader never probes a service or dispatches even a built-in chat question', async () => {
+  for (const enabled of [true, 'true']) {
+    const { component, requests, probes, hooks } = loadPage(0, enabled)
+    hooks.mount()
+    await component.refreshStatus()
+    await component.sendQuickPrompt('铅暴露与高血压')
+    assert.equal(component.canSend.value, false)
+    assert.deepEqual(probes, [])
+    assert.deepEqual(requests, [])
+    assert.equal(component.chatHistory.value.length, 0)
+  }
+  const online = loadPage(0, 'false')
+  online.hooks.mount()
+  await flush()
+  assert.deepEqual(online.probes, ['status', 'models'])
+})
 const finalResponse = { success: true, data: { answer: '正式回答 [E1]', status: 'answered', evidence_cards: [{ chunk_id: 'one', citation_id: 'E1', is_cited: true, text: '证据' }], timings: { total_ms: 20 } } }
 const preparedResponse = { success: true, data: { ...finalResponse.data, answer_mode: 'prepared_answer' } }
+
+test('cloud reader and topic links stay local until the visitor chooses online chat', async () => {
+  for (const query of [{ view: 'library' }, { topic: 'kidney-study' }]) {
+    const { component, route, probes, requests, hooks } = loadPage(0, true, true, query)
+    hooks.mount()
+    await flush()
+    assert.equal(component.showDesk.value, true)
+    assert.equal(component.wantsLibrary.value, true)
+    assert.deepEqual(probes, [])
+    route.query = {}
+    await flush()
+    assert.deepEqual(probes, ['status', 'models'])
+    assert.equal(requests.length, 0)
+    component.userInput.value = '另一个问题'
+    const pending = component.sendMessage()
+    assert.equal(component.showDesk.value, false)
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0].options.history.length, 0)
+    requests[0].resolve(finalResponse)
+    await pending
+    route.query = { view: 'library' }
+    assert.equal(component.showDesk.value, true)
+    route.query = {}
+    assert.equal(component.showDesk.value, false)
+    assert.equal(component.chatHistory.value.length, 2)
+  }
+})
 
 test('an early prepared result stays private through 9.999 seconds and publishes at 10 seconds', async () => {
   const { component, requests, clock } = loadPage(10000)

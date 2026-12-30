@@ -15,7 +15,7 @@ const source = fs.readFileSync(path.join(root, 'app/pages/risk/index.vue'), 'utf
 const script = compiler.parse(source).descriptor.scriptSetup.content
 const syntax = ts.createSourceFile('risk.ts', script, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
 const code = value => ts.transpileModule(value, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText
-const functions = new Set(['cancelPlanFlow', 'clearCurrentExplanation', 'refreshSelectedDashboard', 'runBatch', 'closeIndividualDetail', 'runPlanExperience', 'resetStaleGroupDemoThreshold'])
+const functions = new Set(['cancelPlanFlow', 'clearCurrentExplanation', 'dashboardMatchesRequest', 'refreshSelectedDashboard', 'runBatch', 'closeIndividualDetail', 'runPlanExperience', 'resetStaleGroupDemoThreshold'])
 const selected = syntax.statements.filter(node => ts.isFunctionDeclaration(node) && functions.has(node.name.text)
   || ts.isVariableStatement(node) && node.declarationList.declarations.some(item => item.name.getText(syntax) === 'handleFileRemove')
   || ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && (node.expression.expression.getText(syntax) === 'onDeactivated'
@@ -39,16 +39,16 @@ const targets = ['sbp', 'dbp', 'creatinine', 'bun', 'urate', 'uacr', 'hba1c', 'c
 function input() {
   const value = clone(risk.createPredictionDraft('P-000001'))
   Object.assign(value.person, { id: 'P-000001', age: 45, gender: 'male', gender_confirmed: true, bmi: 24, pb: 1, cd: .3, hg: 1 })
-  for (const metal of ['pb', 'cd', 'hg']) value.measurements[metal].confirmed = true
+  for (const { key, unit, analyte } of risk.METAL_FIELDS) value.measurements[key] = { sample: 'whole_blood', unit, analyte, confirmed: true }
   return value
 }
 const outcomes = () => targets.map(target => ({ target, label_zh: target, unit: 'mmHg', prediction: target === 'sbp' ? 120 : null, status: target === 'sbp' ? 'EXPLORATORY_ESTIMATE' : 'INSUFFICIENT_VALIDATED_ACCURACY' }))
-const dashboard = target => ({ success: true, data: { input: input(), prediction: { person_id: 'P-000001', results: outcomes() }, charts: { target, explanation: { status: 'AVAILABLE' }, dose_response: { status: 'AVAILABLE' }, joint_response: { status: 'AVAILABLE' } } } })
+const dashboard = target => ({ success: true, data: { input: input(), prediction: { person_id: 'P-000001', status: 'ESTIMATES_NOT_DIAGNOSES', results: outcomes() }, charts: { target, explanation: { status: 'AVAILABLE' }, dose_response: { status: 'AVAILABLE' }, joint_response: { status: 'AVAILABLE' } } } })
 function batch(skipped = false) {
   const n = skipped ? 0 : 1
   return { success: true, data: { file_id: 'FILE-aabbccdd', complete: true, analysis_scope: 'all_uploaded_records', offset: 0, limit: 1, has_more: false, total_records: 1, processed_records: n, skipped_records: 1 - n,
     records: [{ row_number: 1, person_id: 'P-000001', status: skipped ? 'INPUT_NOT_ELIGIBLE' : 'ESTIMATES_NOT_DIAGNOSES', input: skipped ? undefined : input(), results: skipped ? null : outcomes() }],
-    summary: targets.map(target => { const count = !skipped && target === 'sbp' ? 1 : 0; return { target, estimated_count: count, withheld_count: n - count, statistics: { n: count } } }) } }
+    summary: targets.map(target => { const count = !skipped && target === 'sbp' ? 1 : 0; return { target, unit: 'mmHg', estimated_count: count, withheld_count: n - count, mean_prediction: count ? 120 : null, statistics: { n: count, mean: count ? 120 : null } } }) } }
 }
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
 function fakeClock() {
@@ -84,6 +84,7 @@ function setup(t, overrides = {}, minimumMs = 0) {
     cohortWarningDemoPreset: vue.ref(null), cohortWarningThreshold: vue.ref(80), METAL_FIELDS: risk.METAL_FIELDS,
     clearCharts() {}, resizeCharts() {}, cancelPlanExperience() {}, initDashboardCharts: async () => {},
     onDeactivated: callback => { deactivate = callback }, window: { removeEventListener() {} },
+    analysisInputFingerprint: utility('planWorkflow').analysisInputFingerprint,
     captureAnalysis: () => null, markAnalysisComplete: () => null, clonePrediction: clone,
     participantCode: risk.participantCode, createParticipantCode: risk.createParticipantCode, createPredictionDraft: risk.createPredictionDraft,
     predictionHasValue: risk.predictionHasValue, measurementErrors: () => [], cohortResponseError: cohort.cohortResponseError,
@@ -99,6 +100,37 @@ function setup(t, overrides = {}, minimumMs = 0) {
   return { context, clock, ...context.page, deactivate: () => deactivate() }
 }
 
+test('a different person, changed values, missing measurements or inconsistent indicators cannot earn a receipt', async t => {
+  for (const damage of [
+    d => { d.prediction.person_id = 'P-000002' },
+    d => { d.input.person.id = 'P-000002' },
+    d => { d.input.person.pb = 10 },
+    d => { d.input.measurements.pb.unit = 'ug/L' },
+    d => { d.input.covariates.education = 'college_or_above' },
+    d => { delete d.input.measurements },
+    d => { d.prediction.results[0].unit = 'kPa' },
+    d => { d.prediction.results[0] = d.prediction.results[1] },
+    d => { d.charts.target = 'dbp' },
+    d => { d.charts.explanation = undefined },
+  ]) {
+    const response = dashboard('sbp')
+    damage(response.data)
+    let receipts = 0
+    const state = setup(t, { api: { getPredictionDashboard: async () => response }, markAnalysisComplete: () => { receipts++ } })
+    await state.refreshSelectedDashboard(input())
+    assert.equal(state.analysisProgressState.value, 'error')
+    assert.equal(state.context.dashboard.value, null)
+    assert.equal(state.context.lastResult.value, null)
+    assert.equal(receipts, 0)
+  }
+})
+test('a thrown transport error releases the progress state without granting a receipt', async t => {
+  const state = setup(t, { api: { getPredictionDashboard: async () => { throw new Error('offline') } } })
+  await state.refreshSelectedDashboard(input())
+  assert.equal(state.analysisProgressState.value, 'error')
+  assert.equal(state.context.isReasoning.value, false)
+  assert.equal(state.context.lastResult.value, null)
+})
 test('a successful individual request transitions running to success without an interrupted transient', async t => {
   const response = deferred()
   const state = setup(t, { api: { getPredictionDashboard: () => response.promise } })

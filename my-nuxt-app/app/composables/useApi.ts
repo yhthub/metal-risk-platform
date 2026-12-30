@@ -33,6 +33,9 @@ export const useApi = () => {
     try {
       const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
       const response = await $fetch(`${apiBase}${url}`, {
+        // The endpoint already includes the API prefix. The optimized SPA lives
+        // one directory deeper, so Nuxt's default app base must not be prepended.
+        ...(String(config.public.cloudEdition) === 'true' ? { baseURL: '' } : {}),
         retry: 0,
         ...options,
         headers: {
